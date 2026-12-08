@@ -585,7 +585,6 @@ export function App() {
                     position: 'relative',
                     minHeight: Math.max(540, posts.length * 110),
                     width: '100%',
-                    overflow: 'hidden',
                   }}
                 >
                   {posts.map((post, idx) => {
@@ -605,8 +604,8 @@ export function App() {
                         style={
                           {
                             position: 'absolute',
-                            left: `${Math.max(18, Math.min(82, post.x ?? 50))}%`,
-                            top: `${Math.max(12, Math.min(88, post.y ?? 30))}%`,
+                            left: `${Math.max(20, Math.min(80, post.x ?? 50))}%`,
+                            top: `${Math.max(15, Math.min(85, post.y ?? 30))}%`,
                             width: 'clamp(130px, 38vw, 200px)',
                             background: post.cardColor || '#F5F1E8',
                             color: '#17171C',

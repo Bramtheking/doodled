@@ -33,7 +33,10 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
   const [text, setText] = useState('');
   const [authorName, setAuthorName] = useState('');
   const [cardColor, setCardColor] = useState('#F5F1E8');
-  const [pos, setPos] = useState({ x: 50, y: 40 });
+  const [pos, setPos] = useState(() => ({
+    x: Math.round(22 + Math.random() * 56),
+    y: Math.round(18 + Math.random() * 56),
+  }));
   const [rotation] = useState(() => Math.round((Math.random() * 10 - 5) * 10) / 10);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
