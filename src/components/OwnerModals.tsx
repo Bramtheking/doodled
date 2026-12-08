@@ -142,8 +142,6 @@ interface OwnerDashboardModalProps {
   heldPosts: WallPost[];
   onClose: () => void;
   onSwitchWall: (username: string) => void;
-  showExpired: boolean;
-  onToggleShowExpired: () => void;
   onToggleAlerts: () => Promise<void>;
   onToggleApproval: () => Promise<void>;
   onApprovePost: (postId: string) => Promise<void>;
@@ -162,8 +160,6 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   heldPosts,
   onClose,
   onSwitchWall,
-  showExpired,
-  onToggleShowExpired,
   onToggleAlerts,
   onToggleApproval,
   onApprovePost,
@@ -235,20 +231,6 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             {wall.emailAlerts ? 'ON' : 'OFF'}
           </span>
         </button>
-
-        {wall.is24h && (
-          <button
-            type="button"
-            onClick={onToggleShowExpired}
-            className="btn-spray btn-ghost"
-            style={{ justifyContent: 'space-between', padding: '12px 16px', fontSize: 14 }}
-          >
-            <span>Show expired 24h posts</span>
-            <span style={{ color: showExpired ? '#22C55E' : '#9ca3af', fontWeight: 700 }}>
-              {showExpired ? 'ON' : 'OFF'}
-            </span>
-          </button>
-        )}
 
         <button
           type="button"

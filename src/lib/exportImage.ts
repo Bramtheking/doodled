@@ -156,47 +156,53 @@ export async function exportWallForIG(posts: WallPost[], username: string) {
   ctx.textAlign = 'center';
   ctx.fillText(`@${username}'s wall`, W / 2, 160);
 
-  const sample = posts.slice(0, 9);
-  const cols = 3;
-  const cellW = 310;
-  const cellH = 380;
-  const startX = (W - cols * cellW - (cols - 1) * 24) / 2;
-  const startY = 260;
+  const areaTop = 240;
+  const areaH = H - 460;
+  const tapeColors = ['rgba(255, 214, 10, 0.85)', 'rgba(255, 61, 129, 0.85)', 'rgba(0, 209, 255, 0.85)'];
 
-  sample.forEach((post, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const x = startX + col * (cellW + 24);
-    const y = startY + row * (cellH + 36);
+  posts.slice(0, 30).forEach((post, idx) => {
+    const cx = ((Math.max(10, Math.min(90, post.x ?? 50))) / 100) * W;
+    const cy = areaTop + ((Math.max(8, Math.min(92, post.y ?? 30))) / 100) * areaH;
+    const cardW = post.type === 'doodle' ? 230 : 210;
+    const cardH = post.type === 'doodle' ? 260 : 150;
+    const x = cx - cardW / 2;
+    const y = cy - cardH / 2;
 
     ctx.save();
-    ctx.translate(x + cellW / 2, y + cellH / 2);
-    ctx.rotate((((idx % 2 === 0 ? -1 : 1) * 2.5) * Math.PI) / 180);
-    ctx.translate(-(x + cellW / 2), -(y + cellH / 2));
+    ctx.translate(cx, cy);
+    ctx.rotate(((post.rotation || 0) * Math.PI) / 180);
+    ctx.translate(-cx, -cy);
 
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 18;
     ctx.fillStyle = post.cardColor || '#F5F1E8';
     ctx.beginPath();
-    ctx.roundRect(x, y, cellW, cellH, 16);
+    ctx.roundRect(x, y, cardW, cardH, 14);
     ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Tape
+    ctx.fillStyle = tapeColors[idx % 3];
+    ctx.fillRect(cx - 32, y - 8, 64, 16);
 
     if (post.type === 'doodle') {
       const off = document.createElement('canvas');
-      off.width = 260;
-      off.height = 260;
+      off.width = 190;
+      off.height = 190;
       const offCtx = off.getContext('2d')!;
-      renderStrokesToCanvas(offCtx, parseStrokes(post.strokesJson), 260, 260);
-      ctx.drawImage(off, x + 25, y + 30);
+      renderStrokesToCanvas(offCtx, parseStrokes(post.strokesJson), 190, 190);
+      ctx.drawImage(off, x + 20, y + 18);
     } else {
       ctx.fillStyle = '#17171C';
-      ctx.font = '600 22px Inter, sans-serif';
+      ctx.font = '600 18px Inter, sans-serif';
       ctx.textAlign = 'left';
-      wrapText(ctx, post.text.slice(0, 110), x + 22, y + 56, cellW - 44, 30);
+      wrapText(ctx, post.text.slice(0, 90), x + 16, y + 38, cardW - 32, 24);
     }
 
     ctx.fillStyle = '#5a5750';
-    ctx.font = 'bold 18px Inter, sans-serif';
+    ctx.font = 'bold 14px Inter, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`— ${post.authorName || 'anonymous'}`, x + 22, y + cellH - 24);
+    ctx.fillText(`— ${post.authorName || 'anonymous'}`, x + 16, y + cardH - 14);
     ctx.restore();
   });
 

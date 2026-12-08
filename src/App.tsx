@@ -31,6 +31,7 @@ import {
   Share2,
   ZoomIn,
   ZoomOut,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   auth,
@@ -79,7 +80,6 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [wallZoom, setWallZoom] = useState(1);
-  const [showExpired, setShowExpired] = useState(false);
   const [draggingPostId, setDraggingPostId] = useState<string | null>(null);
   const dragOriginRef = React.useRef<{ x: number; y: number } | null>(null);
   const wallBoardRef = React.useRef<HTMLDivElement | null>(null);
@@ -433,7 +433,7 @@ export function App() {
   const isWallOwner = Boolean(wall && currentUid && wall.ownerUid === currentUid);
   const visiblePosts = posts.filter((p) => {
     if (p.status === 'pending' || p.status === 'filtered') return false;
-    if (wall?.is24h && !showExpired && p.createdAt?.seconds) {
+    if (wall?.is24h && p.createdAt?.seconds) {
       return Date.now() - p.createdAt.seconds * 1000 <= 24 * 60 * 60 * 1000;
     }
     return true;
@@ -601,10 +601,20 @@ export function App() {
                   marginBottom: 24,
                 }}
               >
-                <div>
-                  <h1 className="font-marker" style={{ margin: 0, fontSize: 'clamp(28px, 6vw, 40px)', color: '#F5F1E8' }}>
-                    {wall.displayName || `@${wall.username}`}
-                  </h1>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <button
+                    type="button"
+                    onClick={() => window.history.back()}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '7px 10px', fontSize: 12 }}
+                    title="Go back"
+                  >
+                    <ArrowLeft size={14} />
+                  </button>
+                  <div>
+                    <h1 className="font-marker" style={{ margin: 0, fontSize: 'clamp(28px, 6vw, 40px)', color: '#F5F1E8' }}>
+                      {wall.displayName || `@${wall.username}`}
+                    </h1>
                   <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>
                     /u/{wall.username} • {visiblePosts.length} {visiblePosts.length === 1 ? 'mark' : 'marks'}
                     {wall.is24h && (
@@ -622,6 +632,7 @@ export function App() {
                         24h Wall
                       </span>
                     )}
+                  </div>
                   </div>
                 </div>
 
@@ -652,6 +663,15 @@ export function App() {
                     title="Zoom in"
                   >
                     <ZoomIn size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportWallForIG(visiblePosts, wall.username)}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '8px 13px', fontSize: 13 }}
+                    title="Download wall as IG Story PNG"
+                  >
+                    <Download size={14} /> IG Story
                   </button>
                   <button
                     type="button"
@@ -940,8 +960,6 @@ export function App() {
           heldPosts={heldPosts}
           onClose={() => setShowOwnerModal(false)}
           onSwitchWall={navigateToWall}
-          showExpired={showExpired}
-          onToggleShowExpired={() => setShowExpired((s) => !s)}
           onToggleAlerts={handleToggleAlerts}
           onToggleApproval={handleToggleApproval}
           onApprovePost={handleApprovePost}
