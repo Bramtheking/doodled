@@ -130,7 +130,17 @@ export function App() {
     setHasMore(false);
 
     try {
-      const wallSnap = await getDoc(doc(db, 'walls', username));
+      const postsQuery = query(
+        collection(db, 'walls', username, 'posts'),
+        orderBy('createdAt', 'desc'),
+        limit(PAGE_SIZE)
+      );
+
+      const [wallSnap, postsSnap] = await Promise.all([
+        getDoc(doc(db, 'walls', username)),
+        getDocs(postsQuery),
+      ]);
+
       if (!wallSnap.exists()) {
         setError(`Wall "@${username}" not found.`);
         setLoading(false);
@@ -140,12 +150,6 @@ export function App() {
       const wallData = { id: wallSnap.id, ...(wallSnap.data() as Omit<Wall, 'id'>) };
       setWall(wallData);
 
-      const postsQuery = query(
-        collection(db, 'walls', username, 'posts'),
-        orderBy('createdAt', 'desc'),
-        limit(PAGE_SIZE)
-      );
-      const postsSnap = await getDocs(postsQuery);
       const loaded = postsSnap.docs.map((d) => ({
         id: d.id,
         ...(d.data() as Omit<WallPost, 'id'>),
