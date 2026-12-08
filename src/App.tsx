@@ -14,7 +14,6 @@ import {
   startAfter,
   where,
   serverTimestamp,
-  Timestamp,
   type QueryDocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
@@ -79,7 +78,6 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [wallZoom, setWallZoom] = useState(1);
-  const [selectedDate, setSelectedDate] = useState<string>('24h');
   const [draggingPostId, setDraggingPostId] = useState<string | null>(null);
   const dragOriginRef = React.useRef<{ x: number; y: number } | null>(null);
   const wallBoardRef = React.useRef<HTMLDivElement | null>(null);
@@ -137,32 +135,15 @@ export function App() {
     setHasMore(false);
 
     try {
-      const constraints = [orderBy('createdAt', 'desc'), limit(PAGE_SIZE)] as const;
-      let postsQuery;
-      if (selectedDate === '24h') {
-        const cutoff = Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
-        postsQuery = query(
-          collection(db, 'walls', username, 'posts'),
-          where('createdAt', '>=', cutoff),
-          ...constraints
-        );
-      } else if (selectedDate !== 'all') {
-        const [y, m, d] = selectedDate.split('-').map(Number);
-        const start = new Date(y, m - 1, d, 0, 0, 0, 0);
-        const end = new Date(y, m - 1, d, 23, 59, 59, 999);
-        postsQuery = query(
-          collection(db, 'walls', username, 'posts'),
-          where('createdAt', '>=', Timestamp.fromDate(start)),
-          where('createdAt', '<=', Timestamp.fromDate(end)),
-          ...constraints
-        );
-      } else {
-        postsQuery = query(collection(db, 'walls', username, 'posts'), ...constraints);
-      }
-
       const [wallSnap, postsSnap] = await Promise.all([
         getDoc(doc(db, 'walls', username)),
-        getDocs(postsQuery),
+        getDocs(
+          query(
+            collection(db, 'walls', username, 'posts'),
+            orderBy('createdAt', 'desc'),
+            limit(PAGE_SIZE)
+          )
+        ),
       ]);
 
       if (!wallSnap.exists()) {
@@ -187,7 +168,7 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, [selectedDate]);
+  }, []);
 
   useEffect(() => {
     if (routeUser) {
@@ -256,7 +237,7 @@ export function App() {
     }
   };
 
-  const handleClaimWall = async (username: string, displayName: string) => {
+  const handleClaimWall = async (username: string, displayName: string, is24h: boolean) => {
     const user = auth.currentUser;
     if (!user) throw new Error('Please sign in with Google first.');
 
@@ -270,6 +251,7 @@ export function App() {
       displayName,
       ownerUid: user.uid,
       emailAlerts: true,
+      is24h,
       createdAt: serverTimestamp(),
     });
 
@@ -446,17 +428,10 @@ export function App() {
   const isWallOwner = Boolean(wall && currentUid && wall.ownerUid === currentUid);
   const visiblePosts = posts.filter((p) => {
     if (p.status === 'pending' || p.status === 'filtered') return false;
-    if (selectedDate === 'all') return true;
-    if (!p.createdAt?.seconds) return selectedDate === '24h';
-    const postMs = p.createdAt.seconds * 1000;
-    if (selectedDate === '24h') {
-      return Date.now() - postMs <= 24 * 60 * 60 * 1000;
+    if (wall?.is24h && p.createdAt?.seconds) {
+      return Date.now() - p.createdAt.seconds * 1000 <= 24 * 60 * 60 * 1000;
     }
-    const d = new Date(postMs);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}` === selectedDate;
+    return true;
   });
   const heldPosts = posts.filter((p) => p.status === 'pending' || p.status === 'filtered');
 
@@ -626,41 +601,26 @@ export function App() {
                     {wall.displayName || `@${wall.username}`}
                   </h1>
                   <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>
-                    /u/{wall.username} • {posts.length} {posts.length === 1 ? 'mark' : 'marks'}
+                    /u/{wall.username} • {visiblePosts.length} {visiblePosts.length === 1 ? 'mark' : 'marks'}
+                    {wall.is24h && (
+                      <span
+                        style={{
+                          marginLeft: 8,
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: 'rgba(255, 61, 129, 0.2)',
+                          color: '#FF3D81',
+                          fontSize: 11,
+                          fontWeight: 700,
+                        }}
+                      >
+                        24h Wall
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate('24h')}
-                    className={`btn-spray ${selectedDate === '24h' ? 'btn-yellow' : 'btn-ghost'}`}
-                    style={{ padding: '6px 10px', fontSize: 12 }}
-                  >
-                    24h
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDate('all')}
-                    className={`btn-spray ${selectedDate === 'all' ? 'btn-yellow' : 'btn-ghost'}`}
-                    style={{ padding: '6px 10px', fontSize: 12 }}
-                  >
-                    All
-                  </button>
-                  <input
-                    type="date"
-                    value={selectedDate !== '24h' && selectedDate !== 'all' ? selectedDate : ''}
-                    onChange={(e) => setSelectedDate(e.target.value || '24h')}
-                    title="View wall on a specific date"
-                    style={{
-                      background: 'rgba(245, 241, 232, 0.08)',
-                      color: '#F5F1E8',
-                      border: '1px solid rgba(245, 241, 232, 0.16)',
-                      borderRadius: 999,
-                      padding: '5px 10px',
-                      fontSize: 12,
-                    }}
-                  />
                   <button
                     type="button"
                     onClick={() => setWallZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
@@ -791,7 +751,7 @@ export function App() {
                             position: 'absolute',
                             left: `${Math.max(8, Math.min(92, post.x ?? 50))}%`,
                             top: `${Math.max(8, Math.min(92, post.y ?? 30))}%`,
-                            width: 'clamp(96px, 24vw, 145px)',
+                            width: visiblePosts.length > 12 ? 'clamp(76px, 18vw, 115px)' : 'clamp(96px, 24vw, 145px)',
                             background: post.cardColor || '#F5F1E8',
                             color: '#17171C',
                             borderRadius: 10,

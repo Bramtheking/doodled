@@ -20,6 +20,7 @@ export interface Wall {
   ownerUid: string;
   emailAlerts: boolean;
   requireApproval?: boolean;
+  is24h?: boolean;
   createdAt?: unknown;
 }
 

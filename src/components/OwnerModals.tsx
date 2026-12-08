@@ -4,12 +4,13 @@ import type { Wall, WallPost, WallReport } from '../types';
 
 interface ClaimWallModalProps {
   onClose: () => void;
-  onClaim: (username: string, displayName: string) => Promise<void>;
+  onClaim: (username: string, displayName: string, is24h: boolean) => Promise<void>;
 }
 
 export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim }) => {
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [is24h, setIs24h] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,7 +24,7 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
     setError(null);
     setLoading(true);
     try {
-      await onClaim(clean, displayName.trim() || clean);
+      await onClaim(clean, displayName.trim() || clean, is24h);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not claim username.');
@@ -110,6 +111,18 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
               fontSize: 15,
             }}
           />
+        </label>
+
+        <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#F5F1E8', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={is24h}
+            onChange={(e) => setIs24h(e.target.checked)}
+            style={{ width: 16, height: 16, accentColor: '#FF3D81' }}
+          />
+          <span>
+            <strong>24-hour wall</strong> (posts expire after 24 hours)
+          </span>
         </label>
 
         {error && <div style={{ color: '#FF3D81', fontSize: 13, fontWeight: 600 }}>{error}</div>}
