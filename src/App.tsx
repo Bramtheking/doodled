@@ -568,6 +568,9 @@ export function App() {
             maxWidth: 1080,
             width: 'calc(100% - 24px)',
             margin: '18px auto 0',
+            transform: `scale(${wallZoom})`,
+            transformOrigin: 'top center',
+            transition: 'transform 0.15s ease',
           }}
         >
           {loading && (
@@ -751,9 +754,6 @@ export function App() {
                     position: 'relative',
                     minHeight: Math.max(540, posts.length * 110),
                     width: '100%',
-                    transform: `scale(${wallZoom})`,
-                    transformOrigin: 'top center',
-                    transition: 'transform 0.15s ease',
                   }}
                 >
                   {visiblePosts.map((post, idx) => {

@@ -132,10 +132,13 @@ export async function exportPostForIG(post: WallPost, username: string) {
   ctx.restore();
 
   // Footer
+  ctx.fillStyle = '#F5F1E8';
+  ctx.font = '600 28px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Doodle me at:', W / 2, H - 225);
   ctx.fillStyle = '#00D1FF';
   ctx.font = 'bold 34px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${SITE_BASE}/u/${username}`, W / 2, H - 180);
+  ctx.fillText(`${SITE_BASE}/u/${username}`, W / 2, H - 175);
 
   downloadCanvas(canvas, `doodled-${username}-${post.id.slice(0, 6)}.png`);
 }
@@ -206,10 +209,13 @@ export async function exportWallForIG(posts: WallPost[], username: string) {
     ctx.restore();
   });
 
+  ctx.fillStyle = '#F5F1E8';
+  ctx.font = '600 28px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Doodle me at:', W / 2, H - 185);
   ctx.fillStyle = '#FFD60A';
   ctx.font = 'bold 34px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${SITE_BASE}/u/${username}`, W / 2, H - 140);
+  ctx.fillText(`${SITE_BASE}/u/${username}`, W / 2, H - 135);
 
   downloadCanvas(canvas, `doodled-${username}-wall.png`);
 }

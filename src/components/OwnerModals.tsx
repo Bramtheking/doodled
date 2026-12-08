@@ -370,7 +370,12 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
                   style={{ justifyContent: 'space-between', padding: '8px 12px', fontSize: 13 }}
                 >
                   <span>/u/{w.username}</span>
-                  <span style={{ fontSize: 11, opacity: 0.85 }}>{w.is24h ? '24h Wall' : 'Main Wall'}</span>
+                  <span style={{ fontSize: 11, opacity: 0.85 }}>
+                    {w.is24h ? '24h Wall' : 'Main Wall'}
+                    {w.createdAt && typeof (w.createdAt as { seconds?: number }).seconds === 'number'
+                      ? ` • ${new Date((w.createdAt as { seconds: number }).seconds * 1000).toLocaleDateString()}`
+                      : ''}
+                  </span>
                 </button>
               ))}
             </div>
