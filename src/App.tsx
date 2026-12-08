@@ -681,19 +681,31 @@ export function App() {
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
-                            marginTop: 10,
-                            paddingTop: 8,
+                            flexWrap: 'wrap',
+                            gap: 4,
+                            marginTop: 8,
+                            paddingTop: 6,
                             borderTop: '1px solid rgba(23, 23, 28, 0.1)',
                           }}
                         >
-                          <span style={{ fontSize: 12, fontWeight: 700, color: '#5a5750' }}>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: '#5a5750',
+                              maxWidth: '100%',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
                             — {post.authorName || 'anonymous'}
                           </span>
 
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <div style={{ display: 'flex', gap: 2, alignItems: 'center', marginLeft: 'auto' }}>
                             {canMove && (
-                              <span title="Drag to move sticker" style={{ color: '#5a5750', display: 'inline-flex', padding: 4 }}>
-                                <Move size={13} />
+                              <span title="Drag to move sticker" style={{ color: '#5a5750', display: 'inline-flex', padding: 2 }}>
+                                <Move size={12} />
                               </span>
                             )}
                             <button
@@ -705,10 +717,10 @@ export function App() {
                                 border: 'none',
                                 cursor: 'pointer',
                                 color: '#5a5750',
-                                padding: 4,
+                                padding: 2,
                               }}
                             >
-                              <Download size={14} />
+                              <Download size={12} />
                             </button>
                             <button
                               type="button"
@@ -719,10 +731,10 @@ export function App() {
                                 border: 'none',
                                 cursor: 'pointer',
                                 color: '#5a5750',
-                                padding: 4,
+                                padding: 2,
                               }}
                             >
-                              <Flag size={14} />
+                              <Flag size={12} />
                             </button>
                             {isWallOwner && (
                               <button
@@ -734,10 +746,10 @@ export function App() {
                                   border: 'none',
                                   cursor: 'pointer',
                                   color: '#FF3D81',
-                                  padding: 4,
+                                  padding: 2,
                                 }}
                               >
-                                <Trash2 size={14} />
+                                <Trash2 size={12} />
                               </button>
                             )}
                           </div>
