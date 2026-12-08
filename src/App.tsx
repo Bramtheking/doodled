@@ -74,6 +74,7 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [draggingPostId, setDraggingPostId] = useState<string | null>(null);
+  const dragOriginRef = React.useRef<{ x: number; y: number } | null>(null);
   const wallBoardRef = React.useRef<HTMLDivElement | null>(null);
 
   const showToast = (msg: string) => {
@@ -268,15 +269,15 @@ export function App() {
     const user = await ensureVisitorAuth();
 
     // Nudge position if it would overlap an existing sticker
-    let finalX = Math.max(20, Math.min(80, payload.x));
-    let finalY = Math.max(15, Math.min(85, payload.y));
+    let finalX = Math.max(8, Math.min(92, payload.x));
+    let finalY = Math.max(8, Math.min(92, payload.y));
     const isOverlapping = (cx: number, cy: number) =>
-      posts.some((p) => Math.abs((p.x ?? 50) - cx) < 22 && Math.abs((p.y ?? 30) - cy) < 20);
+      posts.some((p) => Math.abs((p.x ?? 50) - cx) < 15 && Math.abs((p.y ?? 30) - cy) < 16);
 
     if (isOverlapping(finalX, finalY)) {
       let found = false;
-      for (let gy = 18; gy <= 84 && !found; gy += 18) {
-        for (let gx = 22; gx <= 78 && !found; gx += 26) {
+      for (let gy = 12; gy <= 88 && !found; gy += 16) {
+        for (let gx = 10; gx <= 90 && !found; gx += 16) {
           if (!isOverlapping(gx, gy)) {
             finalX = gx;
             finalY = gy;
@@ -582,15 +583,27 @@ export function App() {
                   onPointerMove={(e) => {
                     if (!draggingPostId || !wallBoardRef.current) return;
                     const rect = wallBoardRef.current.getBoundingClientRect();
-                    const x = Math.max(18, Math.min(82, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-                    const y = Math.max(12, Math.min(88, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+                    const x = Math.max(8, Math.min(92, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                    const y = Math.max(8, Math.min(92, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
                     setPosts((prev) => prev.map((p) => (p.id === draggingPostId ? { ...p, x, y } : p)));
                   }}
                   onPointerUp={async () => {
                     if (!draggingPostId || !routeUser) return;
                     const moved = posts.find((p) => p.id === draggingPostId);
+                    const origin = dragOriginRef.current;
                     setDraggingPostId(null);
+                    dragOriginRef.current = null;
                     if (moved) {
+                      const overlapsOther = posts.some(
+                        (p) => p.id !== moved.id && Math.abs((p.x ?? 50) - moved.x) < 14 && Math.abs((p.y ?? 30) - moved.y) < 15
+                      );
+                      if (overlapsOther && origin) {
+                        setPosts((prev) =>
+                          prev.map((p) => (p.id === moved.id ? { ...p, x: origin.x, y: origin.y } : p))
+                        );
+                        showToast('Spot taken! Drop in an open space.');
+                        return;
+                      }
                       try {
                         await updateDoc(doc(db, 'walls', routeUser, 'posts', moved.id), {
                           x: moved.x,
@@ -620,18 +633,19 @@ export function App() {
                           if (!canMove) return;
                           if ((e.target as HTMLElement).closest('button')) return;
                           e.currentTarget.setPointerCapture(e.pointerId);
+                          dragOriginRef.current = { x: post.x ?? 50, y: post.y ?? 30 };
                           setDraggingPostId(post.id);
                         }}
                         style={
                           {
                             position: 'absolute',
-                            left: `${Math.max(20, Math.min(80, post.x ?? 50))}%`,
-                            top: `${Math.max(15, Math.min(85, post.y ?? 30))}%`,
-                            width: 'clamp(115px, 34vw, 175px)',
+                            left: `${Math.max(8, Math.min(92, post.x ?? 50))}%`,
+                            top: `${Math.max(8, Math.min(92, post.y ?? 30))}%`,
+                            width: 'clamp(96px, 24vw, 145px)',
                             background: post.cardColor || '#F5F1E8',
                             color: '#17171C',
-                            borderRadius: 12,
-                            padding: 10,
+                            borderRadius: 10,
+                            padding: 8,
                             boxShadow: draggingPostId === post.id
                               ? '0 18px 36px rgba(0,0,0,0.65)'
                               : '0 10px 26px rgba(0,0,0,0.45)',
