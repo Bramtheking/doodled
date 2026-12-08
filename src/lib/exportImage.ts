@@ -1,6 +1,34 @@
 import type { WallPost } from '../types';
 import { parseStrokes, renderStrokesToCanvas } from './doodle';
 
+const SITE_BASE = 'https://doodledworld.netlify.app';
+
+function loadBrickImage(): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = '/brick-wall.jpg';
+  });
+}
+
+function drawBrickBackground(ctx: CanvasRenderingContext2D, W: number, H: number, brickImg: HTMLImageElement | null) {
+  ctx.fillStyle = '#17171C';
+  ctx.fillRect(0, 0, W, H);
+  if (brickImg) {
+    const tileW = 540;
+    const tileH = (brickImg.height / brickImg.width) * tileW;
+    for (let y = 0; y < H; y += tileH) {
+      for (let x = 0; x < W; x += tileW) {
+        ctx.drawImage(brickImg, x, y, tileW, tileH);
+      }
+    }
+    ctx.fillStyle = 'rgba(23, 23, 28, 0.48)';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
 function downloadCanvas(canvas: HTMLCanvasElement, filename: string) {
   const link = document.createElement('a');
   link.download = filename;
@@ -36,7 +64,7 @@ function wrapText(
   }
 }
 
-export function exportPostForIG(post: WallPost, username: string) {
+export async function exportPostForIG(post: WallPost, username: string) {
   const W = 1080;
   const H = 1920;
   const canvas = document.createElement('canvas');
@@ -44,9 +72,8 @@ export function exportPostForIG(post: WallPost, username: string) {
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  // Midnight Spray background
-  ctx.fillStyle = '#17171C';
-  ctx.fillRect(0, 0, W, H);
+  const brickImg = await loadBrickImage();
+  drawBrickBackground(ctx, W, H, brickImg);
 
   // Subtle glow
   const grad = ctx.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, 700);
@@ -106,14 +133,14 @@ export function exportPostForIG(post: WallPost, username: string) {
 
   // Footer
   ctx.fillStyle = '#00D1FF';
-  ctx.font = 'bold 36px Inter, sans-serif';
+  ctx.font = 'bold 34px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`Leave yours at /u/${username}`, W / 2, H - 180);
+  ctx.fillText(`${SITE_BASE}/u/${username}`, W / 2, H - 180);
 
   downloadCanvas(canvas, `doodled-${username}-${post.id.slice(0, 6)}.png`);
 }
 
-export function exportWallForIG(posts: WallPost[], username: string) {
+export async function exportWallForIG(posts: WallPost[], username: string) {
   const W = 1080;
   const H = 1920;
   const canvas = document.createElement('canvas');
@@ -121,8 +148,8 @@ export function exportWallForIG(posts: WallPost[], username: string) {
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#17171C';
-  ctx.fillRect(0, 0, W, H);
+  const brickImg = await loadBrickImage();
+  drawBrickBackground(ctx, W, H, brickImg);
 
   ctx.fillStyle = '#FF3D81';
   ctx.font = 'bold 64px "Permanent Marker", sans-serif';
@@ -174,9 +201,9 @@ export function exportWallForIG(posts: WallPost[], username: string) {
   });
 
   ctx.fillStyle = '#FFD60A';
-  ctx.font = 'bold 38px Inter, sans-serif';
+  ctx.font = 'bold 34px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`Doodle on my wall • /u/${username}`, W / 2, H - 140);
+  ctx.fillText(`${SITE_BASE}/u/${username}`, W / 2, H - 140);
 
   downloadCanvas(canvas, `doodled-${username}-wall.png`);
 }

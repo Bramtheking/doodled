@@ -147,6 +147,7 @@ interface OwnerDashboardModalProps {
   onDismissReport: (reportId: string) => Promise<void>;
   onCopyLink: () => void;
   onDownloadWall: () => void;
+  onCreateAnotherWall: () => void;
   onSignOut: () => Promise<void>;
 }
 
@@ -162,6 +163,7 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   onDismissReport,
   onCopyLink,
   onDownloadWall,
+  onCreateAnotherWall,
   onSignOut,
 }) => {
   return (
@@ -344,6 +346,15 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={onCreateAnotherWall}
+          className="btn-spray btn-pink"
+          style={{ padding: '10px 14px', fontSize: 13 }}
+        >
+          + Create another wall (e.g. 24h wall)
+        </button>
 
         <button
           type="button"

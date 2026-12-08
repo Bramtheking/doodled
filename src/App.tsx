@@ -78,6 +78,7 @@ export function App() {
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [wallZoom, setWallZoom] = useState(1);
+  const [showExpired, setShowExpired] = useState(false);
   const [draggingPostId, setDraggingPostId] = useState<string | null>(null);
   const dragOriginRef = React.useRef<{ x: number; y: number } | null>(null);
   const wallBoardRef = React.useRef<HTMLDivElement | null>(null);
@@ -428,7 +429,7 @@ export function App() {
   const isWallOwner = Boolean(wall && currentUid && wall.ownerUid === currentUid);
   const visiblePosts = posts.filter((p) => {
     if (p.status === 'pending' || p.status === 'filtered') return false;
-    if (wall?.is24h && p.createdAt?.seconds) {
+    if (wall?.is24h && !showExpired && p.createdAt?.seconds) {
       return Date.now() - p.createdAt.seconds * 1000 <= 24 * 60 * 60 * 1000;
     }
     return true;
@@ -621,6 +622,16 @@ export function App() {
                 </div>
 
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {isWallOwner && wall.is24h && (
+                    <button
+                      type="button"
+                      onClick={() => setShowExpired((s) => !s)}
+                      className={`btn-spray ${showExpired ? 'btn-yellow' : 'btn-ghost'}`}
+                      style={{ padding: '7px 11px', fontSize: 12 }}
+                    >
+                      {showExpired ? 'Showing all' : 'View expired'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setWallZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
@@ -936,6 +947,10 @@ export function App() {
           onDismissReport={handleDismissReport}
           onCopyLink={handleCopyLink}
           onDownloadWall={() => exportWallForIG(visiblePosts, wall.username)}
+          onCreateAnotherWall={() => {
+            setShowOwnerModal(false);
+            setShowClaimModal(true);
+          }}
           onSignOut={async () => {
             await signOutUser();
             setShowOwnerModal(false);
