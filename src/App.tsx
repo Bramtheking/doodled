@@ -267,15 +267,36 @@ export function App() {
     if (!routeUser) return;
     const user = await ensureVisitorAuth();
 
+    // Nudge position if it would overlap an existing sticker
+    let finalX = Math.max(20, Math.min(80, payload.x));
+    let finalY = Math.max(15, Math.min(85, payload.y));
+    const isOverlapping = (cx: number, cy: number) =>
+      posts.some((p) => Math.abs((p.x ?? 50) - cx) < 22 && Math.abs((p.y ?? 30) - cy) < 20);
+
+    if (isOverlapping(finalX, finalY)) {
+      let found = false;
+      for (let gy = 18; gy <= 84 && !found; gy += 18) {
+        for (let gx = 22; gx <= 78 && !found; gx += 26) {
+          if (!isOverlapping(gx, gy)) {
+            finalX = gx;
+            finalY = gy;
+            found = true;
+          }
+        }
+      }
+    }
+
+    const finalPayload = { ...payload, x: finalX, y: finalY };
+
     const docRef = await addDoc(collection(db, 'walls', routeUser, 'posts'), {
-      ...payload,
+      ...finalPayload,
       authorUid: user.uid,
       createdAt: serverTimestamp(),
     });
 
     const newPost: WallPost = {
       id: docRef.id,
-      ...payload,
+      ...finalPayload,
       authorUid: user.uid,
       createdAt: null,
     };
@@ -606,7 +627,7 @@ export function App() {
                             position: 'absolute',
                             left: `${Math.max(20, Math.min(80, post.x ?? 50))}%`,
                             top: `${Math.max(15, Math.min(85, post.y ?? 30))}%`,
-                            width: 'clamp(130px, 38vw, 200px)',
+                            width: 'clamp(115px, 34vw, 175px)',
                             background: post.cardColor || '#F5F1E8',
                             color: '#17171C',
                             borderRadius: 12,
