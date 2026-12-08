@@ -1,0 +1,261 @@
+import React, { useState } from 'react';
+import { X, Bell, BellOff, Flag, Trash2, LogOut, Copy, Download } from 'lucide-react';
+import type { Wall, WallReport } from '../types';
+
+interface ClaimWallModalProps {
+  onClose: () => void;
+  onClaim: (username: string, displayName: string) => Promise<void>;
+}
+
+export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim }) => {
+  const [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = username.trim().toLowerCase();
+    if (!/^[a-z0-9_.-]{3,24}$/.test(clean)) {
+      setError('Username must be 3–24 chars: letters, numbers, _, ., -');
+      return;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      await onClaim(clean, displayName.trim() || clean);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not claim username.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 60,
+        background: 'rgba(12,12,16,0.85)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        style={{
+          width: '100%',
+          maxWidth: 400,
+          background: '#202028',
+          border: '1px solid #2c2c36',
+          borderRadius: 20,
+          padding: 22,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 className="font-marker" style={{ margin: 0, fontSize: 22, color: '#FFD60A' }}>
+            Claim your wall
+          </h2>
+          <button type="button" onClick={onClose} className="btn-spray btn-ghost" style={{ width: 32, height: 32, padding: 0 }}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <label style={{ fontSize: 13, color: '#9ca3af' }}>
+          Username (for your IG bio link)
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="e.g. alex.doodles"
+            maxLength={24}
+            required
+            style={{
+              width: '100%',
+              marginTop: 6,
+              padding: '10px 12px',
+              borderRadius: 10,
+              border: '1px solid #333340',
+              background: '#17171C',
+              color: '#F5F1E8',
+              fontSize: 15,
+            }}
+          />
+        </label>
+
+        <label style={{ fontSize: 13, color: '#9ca3af' }}>
+          Wall title (optional)
+          <input
+            type="text"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            placeholder="Alex's Midnight Wall"
+            maxLength={40}
+            style={{
+              width: '100%',
+              marginTop: 6,
+              padding: '10px 12px',
+              borderRadius: 10,
+              border: '1px solid #333340',
+              background: '#17171C',
+              color: '#F5F1E8',
+              fontSize: 15,
+            }}
+          />
+        </label>
+
+        {error && <div style={{ color: '#FF3D81', fontSize: 13, fontWeight: 600 }}>{error}</div>}
+
+        <button type="submit" disabled={loading} className="btn-spray btn-pink" style={{ padding: '12px 18px', fontSize: 15 }}>
+          {loading ? 'Creating...' : 'Create my wall'}
+        </button>
+      </form>
+    </div>
+  );
+};
+
+interface OwnerDashboardModalProps {
+  wall: Wall;
+  reports: WallReport[];
+  onClose: () => void;
+  onToggleAlerts: () => Promise<void>;
+  onDismissReport: (reportId: string) => Promise<void>;
+  onCopyLink: () => void;
+  onDownloadWall: () => void;
+  onSignOut: () => Promise<void>;
+}
+
+export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
+  wall,
+  reports,
+  onClose,
+  onToggleAlerts,
+  onDismissReport,
+  onCopyLink,
+  onDownloadWall,
+  onSignOut,
+}) => {
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 60,
+        background: 'rgba(12,12,16,0.85)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 440,
+          maxHeight: '88vh',
+          overflowY: 'auto',
+          background: '#202028',
+          border: '1px solid #2c2c36',
+          borderRadius: 20,
+          padding: 22,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 className="font-marker" style={{ margin: 0, fontSize: 22, color: '#00D1FF' }}>
+            Wall Controls
+          </h2>
+          <button type="button" onClick={onClose} className="btn-spray btn-ghost" style={{ width: 32, height: 32, padding: 0 }}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <button type="button" onClick={onCopyLink} className="btn-spray btn-yellow" style={{ padding: '10px 12px', fontSize: 13 }}>
+            <Copy size={15} /> Copy wall link
+          </button>
+          <button type="button" onClick={onDownloadWall} className="btn-spray btn-cyan" style={{ padding: '10px 12px', fontSize: 13 }}>
+            <Download size={15} /> IG Story PNG
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleAlerts}
+          className="btn-spray btn-ghost"
+          style={{ justifyContent: 'space-between', padding: '12px 16px', fontSize: 14 }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {wall.emailAlerts ? <Bell size={16} color="#FFD60A" /> : <BellOff size={16} color="#9ca3af" />}
+            Email alerts on new posts
+          </span>
+          <span style={{ color: wall.emailAlerts ? '#22C55E' : '#9ca3af', fontWeight: 700 }}>
+            {wall.emailAlerts ? 'ON' : 'OFF'}
+          </span>
+        </button>
+
+        {/* Reports */}
+        <div style={{ borderTop: '1px solid #2c2c36', paddingTop: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, marginBottom: 8 }}>
+            <Flag size={15} color="#FF3D81" /> Reports ({reports.length})
+          </div>
+          {reports.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 13, color: '#9ca3af' }}>No reports yet. Your wall is clean!</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {reports.map((r) => (
+                <div
+                  key={r.id}
+                  style={{
+                    background: '#17171C',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 13,
+                  }}
+                >
+                  <div>
+                    <div style={{ color: '#F5F1E8', fontWeight: 600 }}>{r.reason}</div>
+                    <div style={{ color: '#9ca3af', fontSize: 11 }}>Post ID: {r.postId.slice(0, 8)}...</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDismissReport(r.id)}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '6px 10px', fontSize: 12 }}
+                    title="Dismiss report"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="btn-spray btn-ghost"
+          style={{ padding: '10px 14px', fontSize: 13, color: '#FF3D81' }}
+        >
+          <LogOut size={15} /> Sign out
+        </button>
+      </div>
+    </div>
+  );
+};

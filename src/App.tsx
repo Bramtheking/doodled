@@ -1,0 +1,810 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  addDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  orderBy,
+  limit,
+  startAfter,
+  where,
+  serverTimestamp,
+  type QueryDocumentSnapshot,
+  type DocumentData,
+} from 'firebase/firestore';
+import {
+  Plus,
+  Flag,
+  Trash2,
+  Download,
+  Settings,
+  Sparkles,
+  Copy,
+  Check,
+  ExternalLink,
+  Move,
+} from 'lucide-react';
+import {
+  auth,
+  db,
+  ensureVisitorAuth,
+  isInAppBrowser,
+  onAuthStateChanged,
+  signInWithGoogle,
+  signOutUser,
+} from './lib/firebase';
+import type { Wall, WallPost, WallReport } from './types';
+import { DoodleRenderer } from './components/DoodleRenderer';
+import { PostComposerModal } from './components/PostComposerModal';
+import { ClaimWallModal, OwnerDashboardModal } from './components/OwnerModals';
+import { exportPostForIG, exportWallForIG } from './lib/exportImage';
+
+const PAGE_SIZE = 30;
+
+function getRouteUsername(): string | null {
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const match = path.match(/^\/u\/([a-zA-Z0-9_.-]+)$/);
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function App() {
+  const [routeUser, setRouteUser] = useState<string | null>(() => getRouteUsername());
+  const [wall, setWall] = useState<Wall | null>(null);
+  const [posts, setPosts] = useState<WallPost[]>([]);
+  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [currentUid, setCurrentUid] = useState<string | null>(null);
+  const [isGoogleUser, setIsGoogleUser] = useState(false);
+  const [myWallUsername, setMyWallUsername] = useState<string | null>(null);
+
+  const [showComposer, setShowComposer] = useState(false);
+  const [showClaimModal, setShowClaimModal] = useState(false);
+  const [showOwnerModal, setShowOwnerModal] = useState(false);
+  const [reports, setReports] = useState<WallReport[]>([]);
+  const [inAppWarning, setInAppWarning] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [draggingPostId, setDraggingPostId] = useState<string | null>(null);
+  const wallBoardRef = React.useRef<HTMLDivElement | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  // Listen to auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        setCurrentUid(user.uid);
+        const google = user.providerData.some((p) => p.providerId === 'google.com');
+        setIsGoogleUser(google);
+        if (google) {
+          const q = query(collection(db, 'walls'), where('ownerUid', '==', user.uid), limit(1));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            setMyWallUsername(snap.docs[0].id);
+          } else {
+            setMyWallUsername(null);
+          }
+        }
+      } else {
+        setCurrentUid(null);
+        setIsGoogleUser(false);
+        setMyWallUsername(null);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Handle browser back/forward
+  useEffect(() => {
+    const onPop = () => setRouteUser(getRouteUsername());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigateToWall = (username: string) => {
+    const clean = username.toLowerCase();
+    window.history.pushState({}, '', `/u/${clean}`);
+    setRouteUser(clean);
+  };
+
+  // Load wall + first 30 posts
+  const loadWall = useCallback(async (username: string) => {
+    setLoading(true);
+    setError(null);
+    setWall(null);
+    setPosts([]);
+    setLastDoc(null);
+    setHasMore(false);
+
+    try {
+      const wallSnap = await getDoc(doc(db, 'walls', username));
+      if (!wallSnap.exists()) {
+        setError(`Wall "@${username}" not found.`);
+        setLoading(false);
+        return;
+      }
+
+      const wallData = { id: wallSnap.id, ...(wallSnap.data() as Omit<Wall, 'id'>) };
+      setWall(wallData);
+
+      const postsQuery = query(
+        collection(db, 'walls', username, 'posts'),
+        orderBy('createdAt', 'desc'),
+        limit(PAGE_SIZE)
+      );
+      const postsSnap = await getDocs(postsQuery);
+      const loaded = postsSnap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<WallPost, 'id'>),
+      }));
+
+      setPosts(loaded);
+      setLastDoc(postsSnap.docs[postsSnap.docs.length - 1] ?? null);
+      setHasMore(postsSnap.docs.length === PAGE_SIZE);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load wall.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (routeUser) {
+      loadWall(routeUser);
+    } else {
+      setLoading(false);
+    }
+  }, [routeUser, loadWall]);
+
+  const handleLoadMore = async () => {
+    if (!routeUser || !lastDoc || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const nextQ = query(
+        collection(db, 'walls', routeUser, 'posts'),
+        orderBy('createdAt', 'desc'),
+        startAfter(lastDoc),
+        limit(PAGE_SIZE)
+      );
+      const snap = await getDocs(nextQ);
+      const more = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<WallPost, 'id'>),
+      }));
+      setPosts((prev) => [...prev, ...more]);
+      setLastDoc(snap.docs[snap.docs.length - 1] ?? null);
+      setHasMore(snap.docs.length === PAGE_SIZE);
+    } catch {
+      showToast('Could not load more posts.');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const handleGetOwnWall = async () => {
+    if (isGoogleUser) {
+      if (myWallUsername) {
+        navigateToWall(myWallUsername);
+      } else {
+        setShowClaimModal(true);
+      }
+      return;
+    }
+
+    if (isInAppBrowser()) {
+      setInAppWarning(true);
+      return;
+    }
+
+    try {
+      const user = await signInWithGoogle();
+      const q = query(collection(db, 'walls'), where('ownerUid', '==', user.uid), limit(1));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        navigateToWall(snap.docs[0].id);
+      } else {
+        setShowClaimModal(true);
+      }
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code.includes('disallowed-useragent') || code.includes('popup-blocked')) {
+        setInAppWarning(true);
+      } else {
+        showToast('Google sign-in failed. Try opening in your browser.');
+      }
+    }
+  };
+
+  const handleClaimWall = async (username: string, displayName: string) => {
+    const user = auth.currentUser;
+    if (!user) throw new Error('Please sign in with Google first.');
+
+    const existing = await getDoc(doc(db, 'walls', username));
+    if (existing.exists()) {
+      throw new Error(`@${username} is already taken. Try another!`);
+    }
+
+    await setDoc(doc(db, 'walls', username), {
+      username,
+      displayName,
+      ownerUid: user.uid,
+      emailAlerts: true,
+      createdAt: serverTimestamp(),
+    });
+
+    await setDoc(doc(db, 'wallPrivate', username), {
+      ownerUid: user.uid,
+      ownerEmail: user.email || '',
+    });
+
+    setMyWallUsername(username);
+    navigateToWall(username);
+    showToast(`Your wall @${username} is live!`);
+  };
+
+  const handleCreatePost = async (payload: {
+    type: 'doodle' | 'note';
+    authorName: string;
+    text: string;
+    strokesJson: string;
+    cardColor: string;
+    x: number;
+    y: number;
+    rotation: number;
+  }) => {
+    if (!routeUser) return;
+    const user = await ensureVisitorAuth();
+
+    const docRef = await addDoc(collection(db, 'walls', routeUser, 'posts'), {
+      ...payload,
+      authorUid: user.uid,
+      createdAt: serverTimestamp(),
+    });
+
+    const newPost: WallPost = {
+      id: docRef.id,
+      ...payload,
+      authorUid: user.uid,
+      createdAt: null,
+    };
+    setPosts((prev) => [newPost, ...prev]);
+    showToast('Stuck to the wall!');
+
+    // Fire-and-forget email notification
+    fetch('/.netlify/functions/notify-post', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ wallId: routeUser, postId: docRef.id }),
+    }).catch(() => {});
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    if (!routeUser) return;
+    try {
+      await deleteDoc(doc(db, 'walls', routeUser, 'posts', postId));
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      showToast('Post deleted.');
+    } catch {
+      showToast('Could not delete post.');
+    }
+  };
+
+  const handleReportPost = async (postId: string) => {
+    if (!routeUser) return;
+    const reason = window.prompt('Why are you reporting this post? (e.g. spam, harassment)');
+    if (!reason || !reason.trim()) return;
+    try {
+      const user = await ensureVisitorAuth();
+      await addDoc(collection(db, 'walls', routeUser, 'reports'), {
+        postId,
+        reason: reason.trim().slice(0, 160),
+        reporterUid: user.uid,
+        createdAt: serverTimestamp(),
+      });
+      showToast('Reported. Thank you.');
+    } catch {
+      showToast('Could not submit report.');
+    }
+  };
+
+  const openOwnerDashboard = async () => {
+    if (!routeUser) return;
+    setShowOwnerModal(true);
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'walls', routeUser, 'reports'), orderBy('createdAt', 'desc'), limit(30))
+      );
+      setReports(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WallReport, 'id'>) })));
+    } catch {
+      setReports([]);
+    }
+  };
+
+  const handleToggleAlerts = async () => {
+    if (!wall) return;
+    const nextVal = !wall.emailAlerts;
+    await updateDoc(doc(db, 'walls', wall.id), { emailAlerts: nextVal });
+    setWall({ ...wall, emailAlerts: nextVal });
+    showToast(`Email alerts ${nextVal ? 'enabled' : 'disabled'}.`);
+  };
+
+  const handleDismissReport = async (reportId: string) => {
+    if (!routeUser) return;
+    await deleteDoc(doc(db, 'walls', routeUser, 'reports', reportId));
+    setReports((prev) => prev.filter((r) => r.id !== reportId));
+  };
+
+  const handleCopyLink = () => {
+    const url = `${window.location.origin}/u/${routeUser}`;
+    navigator.clipboard?.writeText(url);
+    setCopied(true);
+    showToast('Wall link copied!');
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const isWallOwner = Boolean(wall && currentUid && wall.ownerUid === currentUid);
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      {/* Top Bar */}
+      <header
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '12px 16px',
+          borderBottom: '1px solid #2c2c36',
+          background: 'rgba(23, 23, 28, 0.9)',
+          backdropFilter: 'blur(8px)',
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+        }}
+      >
+        <a
+          href="/"
+          onClick={(e) => {
+            e.preventDefault();
+            window.history.pushState({}, '', '/');
+            setRouteUser(null);
+          }}
+          className="font-marker paint-drip"
+          style={{ fontSize: 24, color: '#FFD60A', textDecoration: 'none' }}
+        >
+          Doodled
+        </a>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {isWallOwner && (
+            <button
+              type="button"
+              onClick={openOwnerDashboard}
+              className="btn-spray btn-ghost"
+              style={{ padding: '7px 12px', fontSize: 12 }}
+            >
+              <Settings size={14} /> Manage
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleGetOwnWall}
+            className="btn-spray btn-cyan"
+            style={{ padding: '7px 13px', fontSize: 12 }}
+          >
+            <Sparkles size={14} /> {myWallUsername ? 'My wall' : 'Create your wall'}
+          </button>
+        </div>
+      </header>
+
+      {/* Instagram In-App Browser Warning */}
+      {inAppWarning && (
+        <div
+          style={{
+            margin: '12px 16px 0',
+            padding: '12px 14px',
+            borderRadius: 12,
+            background: 'rgba(255, 61, 129, 0.15)',
+            border: '1px solid #FF3D81',
+            fontSize: 13,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <span>
+            <ExternalLink size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+            Google sign-in is blocked inside Instagram&apos;s browser. Tap <strong>•••</strong> and choose{' '}
+            <strong>Open in browser</strong> (Safari/Chrome).
+          </span>
+          <button
+            type="button"
+            onClick={() => setInAppWarning(false)}
+            className="btn-spray btn-ghost"
+            style={{ padding: '4px 10px', fontSize: 12 }}
+          >
+            OK
+          </button>
+        </div>
+      )}
+
+      {/* Landing Page (when no /u/username) */}
+      {!routeUser && (
+        <main
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            padding: '40px 20px',
+            gap: 20,
+          }}
+        >
+          <h1 className="font-marker" style={{ fontSize: 'clamp(36px, 8vw, 56px)', margin: 0, color: '#F5F1E8' }}>
+            Your Midnight <span style={{ color: '#FF3D81' }}>Spray</span> Wall
+          </h1>
+          <p style={{ maxWidth: 420, margin: 0, color: '#9ca3af', fontSize: 16, lineHeight: 1.5 }}>
+            Drop your link in your Instagram bio. Friends doodle or write notes and stick them right onto your wall — no
+            sign-up needed.
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              type="button"
+              onClick={handleGetOwnWall}
+              className="btn-spray btn-pink"
+              style={{ padding: '14px 26px', fontSize: 16 }}
+            >
+              <Sparkles size={18} /> {myWallUsername ? `Open @${myWallUsername}` : 'Create your wall'}
+            </button>
+          </div>
+        </main>
+      )}
+
+      {/* Wall View */}
+      {routeUser && (
+        <main
+          className="brick-wall-panel"
+          style={{
+            flex: 1,
+            padding: '28px 24px 110px',
+            maxWidth: 1080,
+            width: 'calc(100% - 24px)',
+            margin: '18px auto 0',
+          }}
+        >
+          {loading && (
+            <div style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>
+              Loading @{routeUser}&apos;s wall...
+            </div>
+          )}
+
+          {!loading && error && (
+            <div style={{ textAlign: 'center', padding: '60px 20px' }}>
+              <h2 className="font-marker" style={{ color: '#FF3D81', fontSize: 28, marginBottom: 8 }}>
+                Oops!
+              </h2>
+              <p style={{ color: '#9ca3af', marginBottom: 20 }}>{error}</p>
+              <button type="button" onClick={handleGetOwnWall} className="btn-spray btn-yellow" style={{ padding: '12px 22px' }}>
+                Claim @{routeUser}
+              </button>
+            </div>
+          )}
+
+          {!loading && wall && (
+            <>
+              {/* Wall Header */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-end',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  marginBottom: 24,
+                }}
+              >
+                <div>
+                  <h1 className="font-marker" style={{ margin: 0, fontSize: 'clamp(28px, 6vw, 40px)', color: '#F5F1E8' }}>
+                    {wall.displayName || `@${wall.username}`}
+                  </h1>
+                  <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>
+                    /u/{wall.username} • {posts.length} {posts.length === 1 ? 'mark' : 'marks'}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '8px 14px', fontSize: 13 }}
+                  >
+                    {copied ? <Check size={14} color="#22C55E" /> : <Copy size={14} />}
+                    {copied ? 'Copied' : 'Copy link'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Empty state */}
+              {posts.length === 0 ? (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    padding: '64px 20px',
+                    border: '2px dashed #2c2c36',
+                    borderRadius: 20,
+                    color: '#9ca3af',
+                  }}
+                >
+                  <p className="font-marker" style={{ fontSize: 22, color: '#FFD60A', margin: '0 0 8px' }}>
+                    Fresh concrete!
+                  </p>
+                  <p style={{ margin: 0, fontSize: 14 }}>Be the first to doodle or write on @{wall.username}&apos;s wall.</p>
+                </div>
+              ) : (
+                <div
+                  ref={wallBoardRef}
+                  onPointerMove={(e) => {
+                    if (!draggingPostId || !wallBoardRef.current) return;
+                    const rect = wallBoardRef.current.getBoundingClientRect();
+                    const x = Math.max(8, Math.min(92, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                    const y = Math.max(8, Math.min(92, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+                    setPosts((prev) => prev.map((p) => (p.id === draggingPostId ? { ...p, x, y } : p)));
+                  }}
+                  onPointerUp={async () => {
+                    if (!draggingPostId || !routeUser) return;
+                    const moved = posts.find((p) => p.id === draggingPostId);
+                    setDraggingPostId(null);
+                    if (moved) {
+                      try {
+                        await updateDoc(doc(db, 'walls', routeUser, 'posts', moved.id), {
+                          x: moved.x,
+                          y: moved.y,
+                        });
+                        showToast('Moved!');
+                      } catch {
+                        showToast('Could not save position.');
+                      }
+                    }
+                  }}
+                  style={{
+                    position: 'relative',
+                    minHeight: Math.max(540, posts.length * 110),
+                    width: '100%',
+                  }}
+                >
+                  {posts.map((post, idx) => {
+                    const isMine = Boolean(currentUid && post.authorUid === currentUid);
+                    const tapeClass =
+                      idx % 3 === 0 ? 'card-tape' : idx % 3 === 1 ? 'card-tape card-tape--pink' : 'card-tape card-tape--cyan';
+                    return (
+                      <article
+                        key={post.id}
+                        className="animate-slap"
+                        onPointerDown={(e) => {
+                          if (!isMine) return;
+                          if ((e.target as HTMLElement).closest('button')) return;
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                          setDraggingPostId(post.id);
+                        }}
+                        style={
+                          {
+                            position: 'absolute',
+                            left: `${post.x ?? 50}%`,
+                            top: `${post.y ?? 30}%`,
+                            width: 'min(230px, 72vw)',
+                            background: post.cardColor || '#F5F1E8',
+                            color: '#17171C',
+                            borderRadius: 14,
+                            padding: 14,
+                            boxShadow: draggingPostId === post.id
+                              ? '0 18px 36px rgba(0,0,0,0.65)'
+                              : '0 10px 26px rgba(0,0,0,0.45)',
+                            '--card-rot': `${post.rotation || 0}deg`,
+                            transform: `translate(-50%, -50%) rotate(${post.rotation || 0}deg)`,
+                            cursor: isMine ? (draggingPostId === post.id ? 'grabbing' : 'grab') : 'default',
+                            touchAction: isMine ? 'none' : 'auto',
+                            zIndex: draggingPostId === post.id ? 25 : 2,
+                          } as React.CSSProperties
+                        }
+                      >
+                        <div className={tapeClass} />
+
+                        {post.type === 'doodle' ? (
+                          <DoodleRenderer strokesJson={post.strokesJson} size={220} />
+                        ) : (
+                          <p
+                            style={{
+                              margin: '8px 0 12px',
+                              fontSize: 15,
+                              fontWeight: 500,
+                              lineHeight: 1.45,
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {post.text}
+                          </p>
+                        )}
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            marginTop: 10,
+                            paddingTop: 8,
+                            borderTop: '1px solid rgba(23, 23, 28, 0.1)',
+                          }}
+                        >
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#5a5750' }}>
+                            — {post.authorName || 'anonymous'}
+                          </span>
+
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            {isMine && (
+                              <span title="Drag to move your sticker" style={{ color: '#5a5750', display: 'inline-flex', padding: 4 }}>
+                                <Move size={13} />
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => exportPostForIG(post, wall.username)}
+                              title="Download for IG Story"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: '#5a5750',
+                                padding: 4,
+                              }}
+                            >
+                              <Download size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReportPost(post.id)}
+                              title="Report post"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: '#5a5750',
+                                padding: 4,
+                              }}
+                            >
+                              <Flag size={14} />
+                            </button>
+                            {isWallOwner && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePost(post.id)}
+                                title="Delete post"
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  color: '#FF3D81',
+                                  padding: 4,
+                                }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+
+              {hasMore && (
+                <div style={{ textAlign: 'center', marginTop: 32 }}>
+                  <button
+                    type="button"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '12px 24px', fontSize: 14 }}
+                  >
+                    {loadingMore ? 'Loading...' : 'Load more'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </main>
+      )}
+
+      {/* One Big Floating Action Button for Visitors */}
+      {routeUser && wall && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: 22,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 40,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowComposer(true)}
+            className="btn-spray btn-pink"
+            style={{
+              padding: '15px 28px',
+              fontSize: 16,
+              boxShadow: '0 10px 30px rgba(255, 61, 129, 0.5)',
+            }}
+          >
+            <Plus size={20} /> Leave a doodle or note
+          </button>
+        </div>
+      )}
+
+      {/* Modals */}
+      {showComposer && (
+        <PostComposerModal onClose={() => setShowComposer(false)} onSubmit={handleCreatePost} />
+      )}
+
+      {showClaimModal && (
+        <ClaimWallModal onClose={() => setShowClaimModal(false)} onClaim={handleClaimWall} />
+      )}
+
+      {showOwnerModal && wall && (
+        <OwnerDashboardModal
+          wall={wall}
+          reports={reports}
+          onClose={() => setShowOwnerModal(false)}
+          onToggleAlerts={handleToggleAlerts}
+          onDismissReport={handleDismissReport}
+          onCopyLink={handleCopyLink}
+          onDownloadWall={() => exportWallForIG(posts, wall.username)}
+          onSignOut={async () => {
+            await signOutUser();
+            setShowOwnerModal(false);
+          }}
+        />
+      )}
+
+      {/* Toast */}
+      {toast && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 70,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            background: '#FFD60A',
+            color: '#17171C',
+            padding: '8px 16px',
+            borderRadius: 999,
+            fontWeight: 700,
+            fontSize: 13,
+            zIndex: 70,
+            boxShadow: '0 6px 20px rgba(0,0,0,0.4)',
+          }}
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,194 @@
+:root {
+  --wall-bg: #17171c;
+  --wall-surface: #202028;
+  --card-bg: #f5f1e8;
+  --card-text: #17171c;
+  --card-muted: #5a5750;
+  --pink: #ff3d81;
+  --yellow: #ffd60a;
+  --cyan: #00d1ff;
+  --border: #2c2c36;
+  --font-display: 'Permanent Marker', cursive;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--wall-bg);
+  color: #f5f1e8;
+  font-family: var(--font-body);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Staggered dark brick wall + spray-paint mist */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-color: #141418;
+  background-image:
+    radial-gradient(circle at 14% 22%, rgba(255, 61, 129, 0.14) 0%, transparent 38%),
+    radial-gradient(circle at 86% 18%, rgba(0, 209, 255, 0.12) 0%, transparent 36%),
+    radial-gradient(circle at 52% 84%, rgba(255, 214, 10, 0.08) 0%, transparent 42%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Crect width='120' height='60' fill='%23121216'/%3E%3Crect x='2' y='2' width='56' height='26' rx='2' fill='%231c1c23'/%3E%3Crect x='62' y='2' width='56' height='26' rx='2' fill='%23191920'/%3E%3Crect x='-28' y='32' width='56' height='26' rx='2' fill='%231a1a21'/%3E%3Crect x='32' y='32' width='56' height='26' rx='2' fill='%231e1e26'/%3E%3Crect x='92' y='32' width='56' height='26' rx='2' fill='%23191920'/%3E%3C/svg%3E");
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    120px 60px;
+  z-index: 0;
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+}
+
+.font-marker {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+/* Paint drip accent */
+.paint-drip {
+  position: relative;
+}
+.paint-drip::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  bottom: -10px;
+  width: 8px;
+  height: 12px;
+  background: var(--pink);
+  border-radius: 0 0 999px 999px;
+  box-shadow: 18px -2px 0 -1px var(--pink), 32px -5px 0 -2px var(--pink);
+}
+
+/* Masking tape on cards */
+.card-tape {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-2deg);
+  width: 64px;
+  height: 20px;
+  background: rgba(255, 214, 10, 0.78);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card-tape--pink {
+  background: rgba(255, 61, 129, 0.78);
+}
+.card-tape--cyan {
+  background: rgba(0, 209, 255, 0.75);
+}
+
+/* Slap animation when a new card sticks to the wall */
+@keyframes slap {
+  0% {
+    opacity: 0;
+    transform: scale(1.28) rotate(-8deg) translateY(-18px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.96) rotate(var(--card-rot, 0deg)) translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--card-rot, 0deg)) translateY(0);
+  }
+}
+
+.animate-slap {
+  animation: slap 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Drawing canvas: never scroll page while drawing */
+.doodle-canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+}
+
+/* Buttons */
+.btn-spray {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.btn-spray:active {
+  transform: scale(0.96);
+}
+.btn-spray:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-pink {
+  background: var(--pink);
+  color: #17171c;
+  box-shadow: 0 6px 20px rgba(255, 61, 129, 0.35);
+}
+.btn-yellow {
+  background: var(--yellow);
+  color: #17171c;
+  box-shadow: 0 6px 20px rgba(255, 214, 10, 0.3);
+}
+.btn-cyan {
+  background: var(--cyan);
+  color: #17171c;
+  box-shadow: 0 6px 20px rgba(0, 209, 255, 0.3);
+}
+.btn-ghost {
+  background: rgba(245, 241, 232, 0.08);
+  color: #f5f1e8;
+  border: 1px solid rgba(245, 241, 232, 0.16);
+}
+
+/* Framed high-graphic brick wall panel (rounded top, endless bottom) */
+.brick-wall-panel {
+  background-color: #1c1917;
+  background-image:
+    linear-gradient(180deg, rgba(23, 23, 28, 0.55) 0%, rgba(23, 23, 28, 0.38) 40%, rgba(23, 23, 28, 0.52) 100%),
+    url('/brick-wall.jpg');
+  background-size: cover, 420px auto;
+  background-repeat: no-repeat, repeat;
+  background-position: center top, center top;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: none;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -4px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--wall-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: #333340;
+  border-radius: 999px;
+}
