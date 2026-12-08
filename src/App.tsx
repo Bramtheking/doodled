@@ -69,6 +69,7 @@ export function App() {
   const [currentUid, setCurrentUid] = useState<string | null>(null);
   const [isGoogleUser, setIsGoogleUser] = useState(false);
   const [myWallUsername, setMyWallUsername] = useState<string | null>(null);
+  const [myWalls, setMyWalls] = useState<Wall[]>([]);
 
   const [showComposer, setShowComposer] = useState(false);
   const [showClaimModal, setShowClaimModal] = useState(false);
@@ -96,11 +97,14 @@ export function App() {
         const google = user.providerData.some((p) => p.providerId === 'google.com');
         setIsGoogleUser(google);
         if (google) {
-          const q = query(collection(db, 'walls'), where('ownerUid', '==', user.uid), limit(1));
+          const q = query(collection(db, 'walls'), where('ownerUid', '==', user.uid), limit(10));
           const snap = await getDocs(q);
           if (!snap.empty) {
-            setMyWallUsername(snap.docs[0].id);
+            const list = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Wall, 'id'>) }));
+            setMyWalls(list);
+            setMyWallUsername(list[0].id);
           } else {
+            setMyWalls([]);
             setMyWallUsername(null);
           }
         }
@@ -622,16 +626,6 @@ export function App() {
                 </div>
 
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  {isWallOwner && wall.is24h && (
-                    <button
-                      type="button"
-                      onClick={() => setShowExpired((s) => !s)}
-                      className={`btn-spray ${showExpired ? 'btn-yellow' : 'btn-ghost'}`}
-                      style={{ padding: '7px 11px', fontSize: 12 }}
-                    >
-                      {showExpired ? 'Showing all' : 'View expired'}
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={() => setWallZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
@@ -931,15 +925,23 @@ export function App() {
       )}
 
       {showClaimModal && (
-        <ClaimWallModal onClose={() => setShowClaimModal(false)} onClaim={handleClaimWall} />
+        <ClaimWallModal
+          onClose={() => setShowClaimModal(false)}
+          onClaim={handleClaimWall}
+          locked24hUsername={myWallUsername ? `${myWallUsername}-24h` : null}
+        />
       )}
 
       {showOwnerModal && wall && (
         <OwnerDashboardModal
           wall={wall}
+          myWalls={myWalls}
           reports={reports}
           heldPosts={heldPosts}
           onClose={() => setShowOwnerModal(false)}
+          onSwitchWall={navigateToWall}
+          showExpired={showExpired}
+          onToggleShowExpired={() => setShowExpired((s) => !s)}
           onToggleAlerts={handleToggleAlerts}
           onToggleApproval={handleToggleApproval}
           onApprovePost={handleApprovePost}

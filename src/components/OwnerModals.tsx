@@ -5,18 +5,23 @@ import type { Wall, WallPost, WallReport } from '../types';
 interface ClaimWallModalProps {
   onClose: () => void;
   onClaim: (username: string, displayName: string, is24h: boolean) => Promise<void>;
+  locked24hUsername?: string | null;
 }
 
-export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim }) => {
-  const [username, setUsername] = useState('');
+export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({
+  onClose,
+  onClaim,
+  locked24hUsername = null,
+}) => {
+  const is24hMode = Boolean(locked24hUsername);
+  const [username, setUsername] = useState(locked24hUsername || '');
   const [displayName, setDisplayName] = useState('');
-  const [is24h, setIs24h] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = username.trim().toLowerCase();
+    const clean = (locked24hUsername || username).trim().toLowerCase();
     if (!/^[a-z0-9_.-]{3,24}$/.test(clean)) {
       setError('Username must be 3–24 chars: letters, numbers, _, ., -');
       return;
@@ -24,7 +29,7 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
     setError(null);
     setLoading(true);
     try {
-      await onClaim(clean, displayName.trim() || clean, is24h);
+      await onClaim(clean, displayName.trim() || clean, is24hMode);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not claim username.');
@@ -74,11 +79,12 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
           Username (for your IG bio link)
           <input
             type="text"
-            value={username}
+            value={locked24hUsername || username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="e.g. alex.doodles"
             maxLength={24}
             required
+            disabled={is24hMode}
             style={{
               width: '100%',
               marginTop: 6,
@@ -86,7 +92,7 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
               borderRadius: 10,
               border: '1px solid #333340',
               background: '#17171C',
-              color: '#F5F1E8',
+              color: is24hMode ? '#9ca3af' : '#F5F1E8',
               fontSize: 15,
             }}
           />
@@ -113,17 +119,11 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
           />
         </label>
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#F5F1E8', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={is24h}
-            onChange={(e) => setIs24h(e.target.checked)}
-            style={{ width: 16, height: 16, accentColor: '#FF3D81' }}
-          />
-          <span>
-            <strong>24-hour wall</strong> (posts expire after 24 hours)
-          </span>
-        </label>
+        {is24hMode && (
+          <div style={{ fontSize: 13, color: '#FFD60A', fontWeight: 600 }}>
+            24-hour wall (posts expire after 24 hours)
+          </div>
+        )}
 
         {error && <div style={{ color: '#FF3D81', fontSize: 13, fontWeight: 600 }}>{error}</div>}
 
@@ -137,9 +137,13 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
 
 interface OwnerDashboardModalProps {
   wall: Wall;
+  myWalls: Wall[];
   reports: WallReport[];
   heldPosts: WallPost[];
   onClose: () => void;
+  onSwitchWall: (username: string) => void;
+  showExpired: boolean;
+  onToggleShowExpired: () => void;
   onToggleAlerts: () => Promise<void>;
   onToggleApproval: () => Promise<void>;
   onApprovePost: (postId: string) => Promise<void>;
@@ -153,9 +157,13 @@ interface OwnerDashboardModalProps {
 
 export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   wall,
+  myWalls,
   reports,
   heldPosts,
   onClose,
+  onSwitchWall,
+  showExpired,
+  onToggleShowExpired,
   onToggleAlerts,
   onToggleApproval,
   onApprovePost,
@@ -227,6 +235,20 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             {wall.emailAlerts ? 'ON' : 'OFF'}
           </span>
         </button>
+
+        {wall.is24h && (
+          <button
+            type="button"
+            onClick={onToggleShowExpired}
+            className="btn-spray btn-ghost"
+            style={{ justifyContent: 'space-between', padding: '12px 16px', fontSize: 14 }}
+          >
+            <span>Show expired 24h posts</span>
+            <span style={{ color: showExpired ? '#22C55E' : '#9ca3af', fontWeight: 700 }}>
+              {showExpired ? 'ON' : 'OFF'}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -346,6 +368,32 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Your Walls */}
+        {myWalls.length > 0 && (
+          <div style={{ borderTop: '1px solid #2c2c36', paddingTop: 12 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#9ca3af', marginBottom: 8 }}>
+              Your Walls
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {myWalls.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => {
+                    onSwitchWall(w.username);
+                    onClose();
+                  }}
+                  className={`btn-spray ${w.username === wall.username ? 'btn-yellow' : 'btn-ghost'}`}
+                  style={{ justifyContent: 'space-between', padding: '8px 12px', fontSize: 13 }}
+                >
+                  <span>/u/{w.username}</span>
+                  <span style={{ fontSize: 11, opacity: 0.85 }}>{w.is24h ? '24h Wall' : 'Main Wall'}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <button
           type="button"
