@@ -426,7 +426,7 @@ export function App() {
         >
           <span>
             <ExternalLink size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-            Google sign-in is blocked inside Instagram&apos;s browser. Tap <strong>•••</strong> and choose{' '}
+            Google sign-in is blocked inside Instagram&apos;s browser. Tap <strong>⋮</strong> (top-right) and choose{' '}
             <strong>Open in browser</strong> (Safari/Chrome).
           </span>
           <button
@@ -561,8 +561,8 @@ export function App() {
                   onPointerMove={(e) => {
                     if (!draggingPostId || !wallBoardRef.current) return;
                     const rect = wallBoardRef.current.getBoundingClientRect();
-                    const x = Math.max(8, Math.min(92, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-                    const y = Math.max(8, Math.min(92, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+                    const x = Math.max(18, Math.min(82, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+                    const y = Math.max(12, Math.min(88, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
                     setPosts((prev) => prev.map((p) => (p.id === draggingPostId ? { ...p, x, y } : p)));
                   }}
                   onPointerUp={async () => {
@@ -585,6 +585,7 @@ export function App() {
                     position: 'relative',
                     minHeight: Math.max(540, posts.length * 110),
                     width: '100%',
+                    overflow: 'hidden',
                   }}
                 >
                   {posts.map((post, idx) => {
@@ -604,13 +605,13 @@ export function App() {
                         style={
                           {
                             position: 'absolute',
-                            left: `${post.x ?? 50}%`,
-                            top: `${post.y ?? 30}%`,
-                            width: 'min(230px, 72vw)',
+                            left: `${Math.max(18, Math.min(82, post.x ?? 50))}%`,
+                            top: `${Math.max(12, Math.min(88, post.y ?? 30))}%`,
+                            width: 'clamp(130px, 38vw, 200px)',
                             background: post.cardColor || '#F5F1E8',
                             color: '#17171C',
-                            borderRadius: 14,
-                            padding: 14,
+                            borderRadius: 12,
+                            padding: 10,
                             boxShadow: draggingPostId === post.id
                               ? '0 18px 36px rgba(0,0,0,0.65)'
                               : '0 10px 26px rgba(0,0,0,0.45)',
