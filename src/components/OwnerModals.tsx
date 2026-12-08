@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X, Bell, BellOff, Flag, Trash2, LogOut, Copy, Download } from 'lucide-react';
-import type { Wall, WallReport } from '../types';
+import { X, Bell, BellOff, Flag, Trash2, LogOut, Copy, Download, ShieldCheck, Check } from 'lucide-react';
+import type { Wall, WallPost, WallReport } from '../types';
 
 interface ClaimWallModalProps {
   onClose: () => void;
@@ -125,8 +125,12 @@ export const ClaimWallModal: React.FC<ClaimWallModalProps> = ({ onClose, onClaim
 interface OwnerDashboardModalProps {
   wall: Wall;
   reports: WallReport[];
+  heldPosts: WallPost[];
   onClose: () => void;
   onToggleAlerts: () => Promise<void>;
+  onToggleApproval: () => Promise<void>;
+  onApprovePost: (postId: string) => Promise<void>;
+  onDeletePost: (postId: string) => Promise<void>;
   onDismissReport: (reportId: string) => Promise<void>;
   onCopyLink: () => void;
   onDownloadWall: () => void;
@@ -136,8 +140,12 @@ interface OwnerDashboardModalProps {
 export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   wall,
   reports,
+  heldPosts,
   onClose,
   onToggleAlerts,
+  onToggleApproval,
+  onApprovePost,
+  onDeletePost,
   onDismissReport,
   onCopyLink,
   onDownloadWall,
@@ -204,6 +212,83 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             {wall.emailAlerts ? 'ON' : 'OFF'}
           </span>
         </button>
+
+        <button
+          type="button"
+          onClick={onToggleApproval}
+          className="btn-spray btn-ghost"
+          style={{ justifyContent: 'space-between', padding: '12px 16px', fontSize: 14, textAlign: 'left' }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={16} color={wall.requireApproval ? '#00D1FF' : '#9ca3af'} style={{ flexShrink: 0 }} />
+            <span>
+              <div style={{ fontWeight: 600 }}>Hold new posts for approval</div>
+              <div style={{ fontSize: 11, color: '#9ca3af', fontWeight: 400, marginTop: 2 }}>
+                Review doodles &amp; notes before they appear (best for filtering drawings)
+              </div>
+            </span>
+          </span>
+          <span style={{ color: wall.requireApproval ? '#22C55E' : '#9ca3af', fontWeight: 700, flexShrink: 0 }}>
+            {wall.requireApproval ? 'ON' : 'OFF'}
+          </span>
+        </button>
+
+        {/* Pending & Filtered Posts */}
+        <div style={{ borderTop: '1px solid #2c2c36', paddingTop: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, marginBottom: 8 }}>
+            <ShieldCheck size={15} color="#FFD60A" /> Pending & Filtered ({heldPosts.length})
+          </div>
+          {heldPosts.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 13, color: '#9ca3af' }}>No held or filtered posts.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {heldPosts.map((p) => (
+                <div
+                  key={p.id}
+                  style={{
+                    background: '#17171C',
+                    borderRadius: 10,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 13,
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ color: '#FFD60A', fontSize: 11, fontWeight: 700, textTransform: 'uppercase' }}>
+                      {p.status} • — {p.authorName || 'anonymous'}
+                    </div>
+                    <div style={{ color: '#F5F1E8', wordBreak: 'break-word', marginTop: 2 }}>
+                      {p.type === 'doodle' ? '[Doodle]' : p.text}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => onApprovePost(p.id)}
+                      className="btn-spray btn-cyan"
+                      style={{ padding: '6px 10px', fontSize: 12 }}
+                      title="Approve to wall"
+                    >
+                      <Check size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeletePost(p.id)}
+                      className="btn-spray btn-ghost"
+                      style={{ padding: '6px 10px', fontSize: 12, color: '#FF3D81' }}
+                      title="Delete post"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Reports */}
         <div style={{ borderTop: '1px solid #2c2c36', paddingTop: 12 }}>

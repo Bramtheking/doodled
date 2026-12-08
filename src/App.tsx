@@ -14,6 +14,7 @@ import {
   startAfter,
   where,
   serverTimestamp,
+  Timestamp,
   type QueryDocumentSnapshot,
   type DocumentData,
 } from 'firebase/firestore';
@@ -28,6 +29,9 @@ import {
   Check,
   ExternalLink,
   Move,
+  Share2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   auth,
@@ -43,6 +47,7 @@ import { DoodleRenderer } from './components/DoodleRenderer';
 import { PostComposerModal } from './components/PostComposerModal';
 import { ClaimWallModal, OwnerDashboardModal } from './components/OwnerModals';
 import { exportPostForIG, exportWallForIG } from './lib/exportImage';
+import { containsBlockedWord } from './lib/moderation';
 
 const PAGE_SIZE = 30;
 
@@ -73,6 +78,8 @@ export function App() {
   const [inAppWarning, setInAppWarning] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [wallZoom, setWallZoom] = useState(1);
+  const [selectedDate, setSelectedDate] = useState<string>('24h');
   const [draggingPostId, setDraggingPostId] = useState<string | null>(null);
   const dragOriginRef = React.useRef<{ x: number; y: number } | null>(null);
   const wallBoardRef = React.useRef<HTMLDivElement | null>(null);
@@ -130,11 +137,28 @@ export function App() {
     setHasMore(false);
 
     try {
-      const postsQuery = query(
-        collection(db, 'walls', username, 'posts'),
-        orderBy('createdAt', 'desc'),
-        limit(PAGE_SIZE)
-      );
+      const constraints = [orderBy('createdAt', 'desc'), limit(PAGE_SIZE)] as const;
+      let postsQuery;
+      if (selectedDate === '24h') {
+        const cutoff = Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
+        postsQuery = query(
+          collection(db, 'walls', username, 'posts'),
+          where('createdAt', '>=', cutoff),
+          ...constraints
+        );
+      } else if (selectedDate !== 'all') {
+        const [y, m, d] = selectedDate.split('-').map(Number);
+        const start = new Date(y, m - 1, d, 0, 0, 0, 0);
+        const end = new Date(y, m - 1, d, 23, 59, 59, 999);
+        postsQuery = query(
+          collection(db, 'walls', username, 'posts'),
+          where('createdAt', '>=', Timestamp.fromDate(start)),
+          where('createdAt', '<=', Timestamp.fromDate(end)),
+          ...constraints
+        );
+      } else {
+        postsQuery = query(collection(db, 'walls', username, 'posts'), ...constraints);
+      }
 
       const [wallSnap, postsSnap] = await Promise.all([
         getDoc(doc(db, 'walls', username)),
@@ -163,7 +187,7 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedDate]);
 
   useEffect(() => {
     if (routeUser) {
@@ -291,7 +315,14 @@ export function App() {
       }
     }
 
-    const finalPayload = { ...payload, x: finalX, y: finalY };
+    const isFlagged = containsBlockedWord(payload.text) || containsBlockedWord(payload.authorName);
+    const status: 'approved' | 'pending' | 'filtered' = isFlagged
+      ? 'filtered'
+      : wall?.requireApproval
+      ? 'pending'
+      : 'approved';
+
+    const finalPayload = { ...payload, x: finalX, y: finalY, status };
 
     const docRef = await addDoc(collection(db, 'walls', routeUser, 'posts'), {
       ...finalPayload,
@@ -306,7 +337,7 @@ export function App() {
       createdAt: null,
     };
     setPosts((prev) => [newPost, ...prev]);
-    showToast('Stuck to the wall!');
+    showToast(status === 'approved' ? 'Stuck to the wall!' : 'Submitted for wall owner review!');
 
     // Fire-and-forget email notification
     fetch('/.netlify/functions/notify-post', {
@@ -366,6 +397,21 @@ export function App() {
     showToast(`Email alerts ${nextVal ? 'enabled' : 'disabled'}.`);
   };
 
+  const handleToggleApproval = async () => {
+    if (!wall) return;
+    const nextVal = !wall.requireApproval;
+    await updateDoc(doc(db, 'walls', wall.id), { requireApproval: nextVal });
+    setWall({ ...wall, requireApproval: nextVal });
+    showToast(`Approval mode ${nextVal ? 'enabled' : 'disabled'}.`);
+  };
+
+  const handleApprovePost = async (postId: string) => {
+    if (!routeUser) return;
+    await updateDoc(doc(db, 'walls', routeUser, 'posts', postId), { status: 'approved' });
+    setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, status: 'approved' } : p)));
+    showToast('Approved to wall!');
+  };
+
   const handleDismissReport = async (reportId: string) => {
     if (!routeUser) return;
     await deleteDoc(doc(db, 'walls', routeUser, 'reports', reportId));
@@ -380,7 +426,39 @@ export function App() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleShareWall = async () => {
+    const url = `${window.location.origin}/u/${routeUser}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Doodled — @${routeUser}'s wall`,
+          text: `Leave a doodle or note on @${routeUser}'s Midnight Spray wall!`,
+          url,
+        });
+        return;
+      } catch {
+        // fallback to copy
+      }
+    }
+    handleCopyLink();
+  };
+
   const isWallOwner = Boolean(wall && currentUid && wall.ownerUid === currentUid);
+  const visiblePosts = posts.filter((p) => {
+    if (p.status === 'pending' || p.status === 'filtered') return false;
+    if (selectedDate === 'all') return true;
+    if (!p.createdAt?.seconds) return selectedDate === '24h';
+    const postMs = p.createdAt.seconds * 1000;
+    if (selectedDate === '24h') {
+      return Date.now() - postMs <= 24 * 60 * 60 * 1000;
+    }
+    const d = new Date(postMs);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}` === selectedDate;
+  });
+  const heldPosts = posts.filter((p) => p.status === 'pending' || p.status === 'filtered');
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -552,12 +630,77 @@ export function App() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('24h')}
+                    className={`btn-spray ${selectedDate === '24h' ? 'btn-yellow' : 'btn-ghost'}`}
+                    style={{ padding: '6px 10px', fontSize: 12 }}
+                  >
+                    24h
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDate('all')}
+                    className={`btn-spray ${selectedDate === 'all' ? 'btn-yellow' : 'btn-ghost'}`}
+                    style={{ padding: '6px 10px', fontSize: 12 }}
+                  >
+                    All
+                  </button>
+                  <input
+                    type="date"
+                    value={selectedDate !== '24h' && selectedDate !== 'all' ? selectedDate : ''}
+                    onChange={(e) => setSelectedDate(e.target.value || '24h')}
+                    title="View wall on a specific date"
+                    style={{
+                      background: 'rgba(245, 241, 232, 0.08)',
+                      color: '#F5F1E8',
+                      border: '1px solid rgba(245, 241, 232, 0.16)',
+                      borderRadius: 999,
+                      padding: '5px 10px',
+                      fontSize: 12,
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setWallZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '7px 10px', fontSize: 12 }}
+                    title="Zoom out"
+                  >
+                    <ZoomOut size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWallZoom(1)}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '7px 10px', fontSize: 12 }}
+                    title="Reset zoom"
+                  >
+                    {Math.round(wallZoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWallZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '7px 10px', fontSize: 12 }}
+                    title="Zoom in"
+                  >
+                    <ZoomIn size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareWall}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '8px 13px', fontSize: 13 }}
+                  >
+                    <Share2 size={14} /> Share
+                  </button>
                   <button
                     type="button"
                     onClick={handleCopyLink}
                     className="btn-spray btn-ghost"
-                    style={{ padding: '8px 14px', fontSize: 13 }}
+                    style={{ padding: '8px 13px', fontSize: 13 }}
                   >
                     {copied ? <Check size={14} color="#22C55E" /> : <Copy size={14} />}
                     {copied ? 'Copied' : 'Copy link'}
@@ -566,7 +709,7 @@ export function App() {
               </div>
 
               {/* Empty state */}
-              {posts.length === 0 ? (
+              {visiblePosts.length === 0 ? (
                 <div
                   style={{
                     textAlign: 'center',
@@ -623,9 +766,12 @@ export function App() {
                     position: 'relative',
                     minHeight: Math.max(540, posts.length * 110),
                     width: '100%',
+                    transform: `scale(${wallZoom})`,
+                    transformOrigin: 'top center',
+                    transition: 'transform 0.15s ease',
                   }}
                 >
-                  {posts.map((post, idx) => {
+                  {visiblePosts.map((post, idx) => {
                     const canMove = Boolean(isWallOwner || (currentUid && post.authorUid === currentUid));
                     const tapeClass =
                       idx % 3 === 0 ? 'card-tape' : idx % 3 === 1 ? 'card-tape card-tape--pink' : 'card-tape card-tape--cyan';
@@ -821,17 +967,36 @@ export function App() {
         <OwnerDashboardModal
           wall={wall}
           reports={reports}
+          heldPosts={heldPosts}
           onClose={() => setShowOwnerModal(false)}
           onToggleAlerts={handleToggleAlerts}
+          onToggleApproval={handleToggleApproval}
+          onApprovePost={handleApprovePost}
+          onDeletePost={handleDeletePost}
           onDismissReport={handleDismissReport}
           onCopyLink={handleCopyLink}
-          onDownloadWall={() => exportWallForIG(posts, wall.username)}
+          onDownloadWall={() => exportWallForIG(visiblePosts, wall.username)}
           onSignOut={async () => {
             await signOutUser();
             setShowOwnerModal(false);
           }}
         />
       )}
+
+      {/* Footer */}
+      <footer
+        style={{
+          textAlign: 'center',
+          padding: '14px 16px 86px',
+          fontSize: 12,
+          color: '#6b7280',
+        }}
+      >
+        Doodled • Contact:{' '}
+        <a href="mailto:doodledworld@gmail.com" style={{ color: '#9ca3af', textDecoration: 'underline' }}>
+          doodledworld@gmail.com
+        </a>
+      </footer>
 
       {/* Toast */}
       {toast && (

@@ -88,15 +88,17 @@ export async function handler(event) {
     });
 
     const author = post.authorName || 'anonymous';
+    const isHeld = post.status === 'filtered' || post.status === 'pending';
+    const statusNote = isHeld ? ' [Held for your review]' : '';
     const preview =
       post.type === 'doodle'
-        ? `${author} sprayed a new doodle on your wall!`
-        : `${author} wrote: "${(post.text || '').slice(0, 140)}"`;
+        ? `${author} sprayed a new doodle on your wall!${statusNote}`
+        : `${author} wrote: "${(post.text || '').slice(0, 140)}"${statusNote}`;
 
     await transporter.sendMail({
       from: `"Doodled" <${gmailUser}>`,
       to: priv.ownerEmail,
-      subject: `New ${post.type} on @${wallId}'s wall`,
+      subject: `New ${post.type} on @${wallId}'s wall${statusNote}`,
       text: `${preview}\n\nOpen your wall: ${process.env.URL || ''}/u/${wallId}`,
     });
 

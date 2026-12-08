@@ -19,6 +19,7 @@ export interface Wall {
   displayName: string;
   ownerUid: string;
   emailAlerts: boolean;
+  requireApproval?: boolean;
   createdAt?: unknown;
 }
 
@@ -33,6 +34,7 @@ export interface WallPost {
   y: number;
   rotation: number;
   authorUid: string;
+  status?: 'approved' | 'pending' | 'filtered';
   createdAt?: { seconds: number; nanoseconds: number } | null;
 }
 
