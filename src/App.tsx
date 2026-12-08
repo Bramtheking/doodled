@@ -376,6 +376,28 @@ export function App() {
     }
   };
 
+  const handleDeleteWall = async (username: string) => {
+    if (!window.confirm(`Delete /u/${username}? This cannot be undone.`)) return;
+    try {
+      await deleteDoc(doc(db, 'walls', username));
+      const remaining = myWalls.filter((w) => w.username !== username);
+      setMyWalls(remaining);
+      setMyWallUsername(remaining[0]?.username || null);
+      showToast(`Deleted /u/${username}`);
+      if (routeUser === username) {
+        setShowOwnerModal(false);
+        if (remaining[0]) {
+          navigateToWall(remaining[0].username);
+        } else {
+          window.history.pushState({}, '', '/');
+          setRouteUser(null);
+        }
+      }
+    } catch {
+      showToast('Could not delete wall. Check Firestore rules.');
+    }
+  };
+
   const handleToggleAlerts = async () => {
     if (!wall) return;
     const nextVal = !wall.emailAlerts;
@@ -960,6 +982,7 @@ export function App() {
           heldPosts={heldPosts}
           onClose={() => setShowOwnerModal(false)}
           onSwitchWall={navigateToWall}
+          onDeleteWall={handleDeleteWall}
           onToggleAlerts={handleToggleAlerts}
           onToggleApproval={handleToggleApproval}
           onApprovePost={handleApprovePost}

@@ -142,6 +142,7 @@ interface OwnerDashboardModalProps {
   heldPosts: WallPost[];
   onClose: () => void;
   onSwitchWall: (username: string) => void;
+  onDeleteWall: (username: string) => Promise<void>;
   onToggleAlerts: () => Promise<void>;
   onToggleApproval: () => Promise<void>;
   onApprovePost: (postId: string) => Promise<void>;
@@ -160,6 +161,7 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   heldPosts,
   onClose,
   onSwitchWall,
+  onDeleteWall,
   onToggleAlerts,
   onToggleApproval,
   onApprovePost,
@@ -359,24 +361,37 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {myWalls.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={() => {
-                    onSwitchWall(w.username);
-                    onClose();
-                  }}
-                  className={`btn-spray ${w.username === wall.username ? 'btn-yellow' : 'btn-ghost'}`}
-                  style={{ justifyContent: 'space-between', padding: '8px 12px', fontSize: 13 }}
-                >
-                  <span>/u/{w.username}</span>
-                  <span style={{ fontSize: 11, opacity: 0.85 }}>
-                    {w.is24h ? '24h Wall' : 'Main Wall'}
-                    {w.createdAt && typeof (w.createdAt as { seconds?: number }).seconds === 'number'
-                      ? ` • ${new Date((w.createdAt as { seconds: number }).seconds * 1000).toLocaleDateString()}`
-                      : ''}
-                  </span>
-                </button>
+                <div key={w.id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSwitchWall(w.username);
+                      onClose();
+                    }}
+                    className={`btn-spray ${w.username === wall.username ? 'btn-yellow' : 'btn-ghost'}`}
+                    style={{ flex: 1, justifyContent: 'space-between', padding: '8px 12px', fontSize: 13 }}
+                  >
+                    <span>/u/{w.username}</span>
+                    <span style={{ fontSize: 11, opacity: 0.85 }}>
+                      {w.is24h
+                        ? `24h Wall${
+                            w.createdAt && typeof (w.createdAt as { seconds?: number }).seconds === 'number'
+                              ? ` • ${new Date((w.createdAt as { seconds: number }).seconds * 1000).toLocaleDateString()}`
+                              : ''
+                          }`
+                        : 'Main Wall'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteWall(w.username)}
+                    className="btn-spray btn-ghost"
+                    style={{ padding: '8px 10px', color: '#FF3D81' }}
+                    title={`Delete /u/${w.username}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               ))}
             </div>
           </div>
