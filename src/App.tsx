@@ -588,7 +588,7 @@ export function App() {
                   }}
                 >
                   {posts.map((post, idx) => {
-                    const isMine = Boolean(currentUid && post.authorUid === currentUid);
+                    const canMove = Boolean(isWallOwner || (currentUid && post.authorUid === currentUid));
                     const tapeClass =
                       idx % 3 === 0 ? 'card-tape' : idx % 3 === 1 ? 'card-tape card-tape--pink' : 'card-tape card-tape--cyan';
                     return (
@@ -596,7 +596,7 @@ export function App() {
                         key={post.id}
                         className="animate-slap"
                         onPointerDown={(e) => {
-                          if (!isMine) return;
+                          if (!canMove) return;
                           if ((e.target as HTMLElement).closest('button')) return;
                           e.currentTarget.setPointerCapture(e.pointerId);
                           setDraggingPostId(post.id);
@@ -616,8 +616,8 @@ export function App() {
                               : '0 10px 26px rgba(0,0,0,0.45)',
                             '--card-rot': `${post.rotation || 0}deg`,
                             transform: `translate(-50%, -50%) rotate(${post.rotation || 0}deg)`,
-                            cursor: isMine ? (draggingPostId === post.id ? 'grabbing' : 'grab') : 'default',
-                            touchAction: isMine ? 'none' : 'auto',
+                            cursor: canMove ? (draggingPostId === post.id ? 'grabbing' : 'grab') : 'default',
+                            touchAction: canMove ? 'none' : 'auto',
                             zIndex: draggingPostId === post.id ? 25 : 2,
                           } as React.CSSProperties
                         }
@@ -656,8 +656,8 @@ export function App() {
                           </span>
 
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                            {isMine && (
-                              <span title="Drag to move your sticker" style={{ color: '#5a5750', display: 'inline-flex', padding: 4 }}>
+                            {canMove && (
+                              <span title="Drag to move sticker" style={{ color: '#5a5750', display: 'inline-flex', padding: 4 }}>
                                 <Move size={13} />
                               </span>
                             )}
