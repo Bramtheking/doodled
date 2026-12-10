@@ -145,6 +145,9 @@ interface OwnerDashboardModalProps {
   onDeleteWall: (username: string) => Promise<void>;
   onToggleAlerts: () => Promise<void>;
   onToggleApproval: () => Promise<void>;
+  onToggleNotes: () => Promise<void>;
+  onToggleDrawings: () => Promise<void>;
+  onToggleImages: () => Promise<void>;
   onApprovePost: (postId: string) => Promise<void>;
   onDeletePost: (postId: string) => Promise<void>;
   onDismissReport: (reportId: string) => Promise<void>;
@@ -164,6 +167,9 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
   onDeleteWall,
   onToggleAlerts,
   onToggleApproval,
+  onToggleNotes,
+  onToggleDrawings,
+  onToggleImages,
   onApprovePost,
   onDeletePost,
   onDismissReport,
@@ -253,6 +259,49 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
             {wall.requireApproval ? 'ON' : 'OFF'}
           </span>
         </button>
+
+        {/* Post Type Controls */}
+        <div style={{ borderTop: '1px solid #2c2c36', paddingTop: 12, marginTop: 8 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: '#9ca3af', marginBottom: 8 }}>
+            Allowed Post Types
+          </div>
+          
+          <button
+            type="button"
+            onClick={onToggleNotes}
+            className="btn-spray btn-ghost"
+            style={{ justifyContent: 'space-between', padding: '10px 14px', fontSize: 13, width: '100%', marginBottom: 6 }}
+          >
+            <span>Allow text notes</span>
+            <span style={{ color: wall.allowNotes !== false ? '#22C55E' : '#9ca3af', fontWeight: 700 }}>
+              {wall.allowNotes !== false ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleDrawings}
+            className="btn-spray btn-ghost"
+            style={{ justifyContent: 'space-between', padding: '10px 14px', fontSize: 13, width: '100%', marginBottom: 6 }}
+          >
+            <span>Allow drawings</span>
+            <span style={{ color: wall.allowDrawings !== false ? '#22C55E' : '#9ca3af', fontWeight: 700 }}>
+              {wall.allowDrawings !== false ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleImages}
+            className="btn-spray btn-ghost"
+            style={{ justifyContent: 'space-between', padding: '10px 14px', fontSize: 13, width: '100%' }}
+          >
+            <span>Allow image uploads</span>
+            <span style={{ color: wall.allowImages !== false ? '#22C55E' : '#9ca3af', fontWeight: 700 }}>
+              {wall.allowImages !== false ? 'ON' : 'OFF'}
+            </span>
+          </button>
+        </div>
 
         {/* Pending & Filtered Posts */}
         <div style={{ borderTop: '1px solid #2c2c36', paddingTop: 12 }}>
@@ -371,7 +420,7 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
                     className={`btn-spray ${w.username === wall.username ? 'btn-yellow' : 'btn-ghost'}`}
                     style={{ flex: 1, justifyContent: 'space-between', padding: '8px 12px', fontSize: 13 }}
                   >
-                    <span>/u/{w.username}</span>
+                    <span>/{w.username}</span>
                     <span style={{ fontSize: 11, opacity: 0.85 }}>
                       {w.is24h
                         ? `24h Wall${
@@ -387,7 +436,7 @@ export const OwnerDashboardModal: React.FC<OwnerDashboardModalProps> = ({
                     onClick={() => onDeleteWall(w.username)}
                     className="btn-spray btn-ghost"
                     style={{ padding: '8px 10px', color: '#FF3D81' }}
-                    title={`Delete /u/${w.username}`}
+                    title={`Delete /${w.username}`}
                   >
                     <Trash2 size={14} />
                   </button>

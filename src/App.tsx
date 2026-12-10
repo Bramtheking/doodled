@@ -53,12 +53,19 @@ const PAGE_SIZE = 30;
 
 function getRouteUsername(): string | null {
   const path = window.location.pathname.replace(/\/+$/, '');
-  const match = path.match(/^\/u\/([a-zA-Z0-9_.-]+)$/);
+  if (path === '' || path === '/') return null;
+  const match = path.match(/^\/([a-zA-Z0-9_.-]+)$/);
   return match ? match[1].toLowerCase() : null;
 }
 
 export function App() {
   const [routeUser, setRouteUser] = useState<string | null>(() => getRouteUsername());
+  const [legalPage, setLegalPage] = useState<'privacy' | 'terms' | null>(() => {
+    const p = window.location.pathname.replace(/\/+$/, '');
+    if (p === '/privacy') return 'privacy';
+    if (p === '/terms') return 'terms';
+    return null;
+  });
   const [wall, setWall] = useState<Wall | null>(null);
   const [posts, setPosts] = useState<WallPost[]>([]);
   const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -119,14 +126,18 @@ export function App() {
 
   // Handle browser back/forward
   useEffect(() => {
-    const onPop = () => setRouteUser(getRouteUsername());
+    const onPop = () => {
+      setRouteUser(getRouteUsername());
+      const p = window.location.pathname.replace(/\/+$/, '');
+      setLegalPage(p === '/privacy' ? 'privacy' : p === '/terms' ? 'terms' : null);
+    };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   const navigateToWall = (username: string) => {
     const clean = username.toLowerCase();
-    window.history.pushState({}, '', `/u/${clean}`);
+    window.history.pushState({}, '', `/${clean}`);
     setRouteUser(clean);
   };
 
@@ -256,6 +267,9 @@ export function App() {
       displayName,
       ownerUid: user.uid,
       emailAlerts: true,
+      allowNotes: true,
+      allowDrawings: true,
+      allowImages: true,
       is24h,
       createdAt: serverTimestamp(),
     });
@@ -271,10 +285,11 @@ export function App() {
   };
 
   const handleCreatePost = async (payload: {
-    type: 'doodle' | 'note';
+    type: 'doodle' | 'note' | 'image';
     authorName: string;
     text: string;
     strokesJson: string;
+    imageUrl?: string;
     cardColor: string;
     x: number;
     y: number;
@@ -311,11 +326,18 @@ export function App() {
 
     const finalPayload = { ...payload, x: finalX, y: finalY, status };
 
-    const docRef = await addDoc(collection(db, 'walls', routeUser, 'posts'), {
+    const docData: any = {
       ...finalPayload,
       authorUid: user.uid,
       createdAt: serverTimestamp(),
-    });
+    };
+
+    // Remove undefined fields
+    if (!docData.imageUrl) {
+      delete docData.imageUrl;
+    }
+
+    const docRef = await addDoc(collection(db, 'walls', routeUser, 'posts'), docData);
 
     const newPost: WallPost = {
       id: docRef.id,
@@ -377,13 +399,13 @@ export function App() {
   };
 
   const handleDeleteWall = async (username: string) => {
-    if (!window.confirm(`Delete /u/${username}? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete /${username}? This cannot be undone.`)) return;
     try {
       await deleteDoc(doc(db, 'walls', username));
       const remaining = myWalls.filter((w) => w.username !== username);
       setMyWalls(remaining);
       setMyWallUsername(remaining[0]?.username || null);
-      showToast(`Deleted /u/${username}`);
+      showToast(`Deleted /${username}`);
       if (routeUser === username) {
         setShowOwnerModal(false);
         if (remaining[0]) {
@@ -428,7 +450,7 @@ export function App() {
   };
 
   const handleCopyLink = () => {
-    const url = `${window.location.origin}/u/${routeUser}`;
+    const url = `${window.location.origin}/${routeUser}`;
     navigator.clipboard?.writeText(url);
     setCopied(true);
     showToast('Wall link copied!');
@@ -436,7 +458,7 @@ export function App() {
   };
 
   const handleShareWall = async () => {
-    const url = `${window.location.origin}/u/${routeUser}`;
+    const url = `${window.location.origin}/${routeUser}`;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -546,8 +568,8 @@ export function App() {
         </div>
       )}
 
-      {/* Landing Page (when no /u/username) */}
-      {!routeUser && (
+      {/* Landing Page (when no /u/username and no legal page) */}
+      {!routeUser && !legalPage && (
         <main
           style={{
             flex: 1,
@@ -556,27 +578,170 @@ export function App() {
             alignItems: 'center',
             justifyContent: 'center',
             textAlign: 'center',
-            padding: '40px 20px',
-            gap: 20,
+            padding: '36px 20px 48px',
+            gap: 24,
+            maxWidth: 880,
+            margin: '0 auto',
+            width: '100%',
           }}
         >
-          <h1 className="font-marker" style={{ fontSize: 'clamp(36px, 8vw, 56px)', margin: 0, color: '#F5F1E8' }}>
-            Your Midnight <span style={{ color: '#FF3D81' }}>Spray</span> Wall
+          <h1 className="font-marker" style={{ fontSize: 'clamp(34px, 7vw, 54px)', margin: 0, color: '#F5F1E8' }}>
+            Draw &amp; Write <span style={{ color: '#FF3D81' }}>Anonymously</span>
           </h1>
-          <p style={{ maxWidth: 420, margin: 0, color: '#9ca3af', fontSize: 16, lineHeight: 1.5 }}>
-            Drop your link in your Instagram bio. Friends doodle or write notes and stick them right onto your wall — no
-            sign-up needed.
+          <p style={{ maxWidth: 460, margin: 0, color: '#9ca3af', fontSize: 16, lineHeight: 1.55 }}>
+            Drop your link in your Instagram bio. Friends doodle or write anonymous notes and stick them right onto your
+            wall — no sign-up needed.
           </p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <button
-              type="button"
-              onClick={handleGetOwnWall}
-              className="btn-spray btn-pink"
-              style={{ padding: '14px 26px', fontSize: 16 }}
+
+          <button
+            type="button"
+            onClick={handleGetOwnWall}
+            className="btn-spray btn-pink"
+            style={{
+              padding: '15px 30px',
+              fontSize: 16,
+              boxShadow: '0 0 32px rgba(255, 61, 129, 0.45)',
+            }}
+          >
+            <Sparkles size={18} /> {myWallUsername ? `Open @${myWallUsername}` : 'Create your wall'}
+          </button>
+
+          {/* Mini Brick Wall Preview */}
+          <div
+            className="brick-wall-panel"
+            style={{
+              width: '100%',
+              maxWidth: 680,
+              padding: '24px 16px',
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: 14,
+              flexWrap: 'wrap',
+              marginTop: 6,
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                width: 150,
+                background: '#FFF4B8',
+                color: '#17171C',
+                borderRadius: 10,
+                padding: 12,
+                transform: 'rotate(-3deg)',
+                boxShadow: '0 10px 24px rgba(0,0,0,0.45)',
+                textAlign: 'left',
+              }}
             >
-              <Sparkles size={18} /> {myWallUsername ? `Open @${myWallUsername}` : 'Create your wall'}
-            </button>
+              <div className="card-tape card-tape--pink" style={{ width: 40, height: 12, top: -6 }} />
+              <div style={{ fontSize: 13, fontWeight: 600 }}>love your vibe ✨</div>
+              <div style={{ fontSize: 10, color: '#5a5750', marginTop: 8, fontWeight: 700 }}>— anonymous</div>
+            </div>
+
+            <div
+              style={{
+                position: 'relative',
+                width: 150,
+                background: '#F5F1E8',
+                color: '#17171C',
+                borderRadius: 10,
+                padding: 12,
+                transform: 'rotate(2.5deg)',
+                boxShadow: '0 10px 24px rgba(0,0,0,0.45)',
+                textAlign: 'left',
+              }}
+            >
+              <div className="card-tape card-tape--cyan" style={{ width: 40, height: 12, top: -6 }} />
+              <div className="font-marker" style={{ fontSize: 20, color: '#FF3D81', textAlign: 'center', padding: '6px 0' }}>
+                HI! ★
+              </div>
+              <div style={{ fontSize: 10, color: '#5a5750', marginTop: 4, fontWeight: 700 }}>— anonymous</div>
+            </div>
+
+            <div
+              style={{
+                position: 'relative',
+                width: 150,
+                background: '#FFE3EE',
+                color: '#17171C',
+                borderRadius: 10,
+                padding: 12,
+                transform: 'rotate(-1.5deg)',
+                boxShadow: '0 10px 24px rgba(0,0,0,0.45)',
+                textAlign: 'left',
+              }}
+            >
+              <div className="card-tape" style={{ width: 40, height: 12, top: -6 }} />
+              <div style={{ fontSize: 13, fontWeight: 600 }}>drop a face reveal 👀</div>
+              <div style={{ fontSize: 10, color: '#5a5750', marginTop: 8, fontWeight: 700 }}>— anonymous</div>
+            </div>
           </div>
+
+          {/* 3-Step Strip */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: 12,
+              width: '100%',
+              maxWidth: 680,
+              textAlign: 'left',
+            }}
+          >
+            {[
+              { step: '1. Claim your link', desc: 'Sign in with Google and pick your username.' },
+              { step: '2. Share in IG bio', desc: 'Paste your wall link in your bio or story.' },
+              { step: '3. Friends stick notes', desc: 'Anyone can draw or write — no sign-up needed.' },
+            ].map((item) => (
+              <div
+                key={item.step}
+                style={{
+                  background: 'rgba(255,255,255,0.04)',
+                  border: '1px solid #2c2c36',
+                  borderRadius: 14,
+                  padding: '12px 14px',
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 13, color: '#FFD60A' }}>{item.step}</div>
+                <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>{item.desc}</div>
+              </div>
+            ))}
+          </div>
+        </main>
+      )}
+
+      {/* Privacy & Terms Pages */}
+      {!routeUser && legalPage && (
+        <main style={{ flex: 1, maxWidth: 680, width: '100%', margin: '0 auto', padding: '32px 20px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              window.history.pushState({}, '', '/');
+              setLegalPage(null);
+            }}
+            className="btn-spray btn-ghost"
+            style={{ padding: '7px 12px', fontSize: 12, marginBottom: 18 }}
+          >
+            <ArrowLeft size={14} /> Back
+          </button>
+
+          {legalPage === 'privacy' ? (
+            <div style={{ lineHeight: 1.7, color: '#d1d5db', fontSize: 14 }}>
+              <h1 className="font-marker" style={{ color: '#FFD60A', marginTop: 0 }}>Privacy Policy</h1>
+              <p><strong>Doodled</strong> lets visitors draw doodles and write anonymous notes on public user walls.</p>
+              <p><strong>What we collect:</strong> Wall owners sign in with Google (we store your email privately to send optional new-post alerts). Visitors use Firebase Anonymous Auth so they can post without creating an account.</p>
+              <p><strong>Public visibility:</strong> Anything you stick on a wall is visible to anyone who opens that wall.</p>
+              <p>Questions or removal requests? Email <a href="mailto:doodledworld@gmail.com" style={{ color: '#00D1FF' }}>doodledworld@gmail.com</a>.</p>
+            </div>
+          ) : (
+            <div style={{ lineHeight: 1.7, color: '#d1d5db', fontSize: 14 }}>
+              <h1 className="font-marker" style={{ color: '#FFD60A', marginTop: 0 }}>Terms of Service</h1>
+              <p>By using <strong>Doodled</strong>, you agree not to post illegal content, harassment, hate speech, or spam.</p>
+              <p>Wall owners can delete any post on their wall at any time, and visitors can report abusive posts.</p>
+              <p>Contact: <a href="mailto:doodledworld@gmail.com" style={{ color: '#00D1FF' }}>doodledworld@gmail.com</a>.</p>
+            </div>
+          )}
         </main>
       )}
 
@@ -597,7 +762,7 @@ export function App() {
         >
           {loading && (
             <div style={{ textAlign: 'center', padding: '60px 20px', color: '#9ca3af' }}>
-              Loading @{routeUser}&apos;s wall...
+              Loading {routeUser}&apos;s wall...
             </div>
           )}
 
@@ -623,7 +788,7 @@ export function App() {
                   alignItems: 'flex-end',
                   flexWrap: 'wrap',
                   gap: 12,
-                  marginBottom: 24,
+                  marginBottom: 4,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -638,30 +803,59 @@ export function App() {
                   </button>
                   <div>
                     <h1 className="font-marker" style={{ margin: 0, fontSize: 'clamp(28px, 6vw, 40px)', color: '#F5F1E8' }}>
-                      {wall.displayName || `@${wall.username}`}
+                      {wall.displayName || `${wall.username.toUpperCase()}'S WALL`}
                     </h1>
-                  <div style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>
-                    /u/{wall.username} • {visiblePosts.length} {visiblePosts.length === 1 ? 'mark' : 'marks'}
-                    {wall.is24h && (
-                      <span
-                        style={{
-                          marginLeft: 8,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: 'rgba(255, 61, 129, 0.2)',
-                          color: '#FF3D81',
-                          fontSize: 11,
-                          fontWeight: 700,
-                        }}
-                      >
-                        24h Wall
-                      </span>
-                    )}
-                  </div>
+                    <div style={{ fontSize: 14, color: '#d1d5db', marginTop: 4, fontWeight: 500 }}>
+                      /{wall.username} • {visiblePosts.length} {visiblePosts.length === 1 ? 'note' : 'notes'}
+                      {wall.is24h && (
+                        <span
+                          style={{
+                            marginLeft: 8,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            background: 'rgba(255, 61, 129, 0.2)',
+                            color: '#FF3D81',
+                            fontSize: 11,
+                            fontWeight: 700,
+                          }}
+                        >
+                          24h Wall
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
+              </div>
 
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              {/* Centered Call-to-Action */}
+              <div style={{ textAlign: 'center', marginTop: 8, marginBottom: 0 }}>
+                <div 
+                  className="font-marker"
+                  style={{ 
+                    fontSize: 'clamp(16px, 3vw, 20px)', 
+                    color: '#FFD60A',
+                    fontStyle: 'italic',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.3)',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.5px',
+                    marginBottom: 6,
+                  }}
+                >
+                  Leave an anonymous message to {wall.username}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowComposer(true)}
+                  className="btn-spray btn-pink"
+                  style={{ padding: '12px 24px', fontSize: 15, marginBottom: 6 }}
+                >
+                  <Plus size={18} /> Leave a drawing or a note
+                </button>
+              </div>
+
+              {/* Button Row */}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginBottom: 2 }}>
                   <button
                     type="button"
                     onClick={() => setWallZoom((z) => Math.max(0.75, +(z - 0.15).toFixed(2)))}
@@ -689,22 +883,49 @@ export function App() {
                   >
                     <ZoomIn size={14} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => exportWallForIG(visiblePosts, wall.username)}
-                    className="btn-spray btn-ghost"
-                    style={{ padding: '8px 13px', fontSize: 13 }}
-                    title="Download wall as IG Story PNG"
-                  >
-                    <Download size={14} /> IG Story
-                  </button>
+                  {isWallOwner && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => exportWallForIG(visiblePosts, wall.username)}
+                        className="btn-spray btn-ghost"
+                        style={{ padding: '8px 13px', fontSize: 13 }}
+                        title="Download wall as PNG"
+                      >
+                        <Download size={14} /> Download
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await exportWallForIG(visiblePosts, wall.username);
+                          if (navigator.share) {
+                            try {
+                              await navigator.share({
+                                title: `${wall.username}'s wall`,
+                                text: 'Check out my Doodled wall!',
+                              });
+                            } catch (e) {
+                              console.log('Share cancelled or failed', e);
+                            }
+                          } else {
+                            showToast('Downloaded! Now share it to your IG story');
+                          }
+                        }}
+                        className="btn-spray btn-cyan"
+                        style={{ padding: '8px 13px', fontSize: 13 }}
+                        title="Share to IG Story"
+                      >
+                        <Share2 size={14} /> Share to IG Story
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={handleShareWall}
                     className="btn-spray btn-ghost"
                     style={{ padding: '8px 13px', fontSize: 13 }}
                   >
-                    <Share2 size={14} /> Share
+                    <Share2 size={14} /> Share Link
                   </button>
                   <button
                     type="button"
@@ -716,7 +937,6 @@ export function App() {
                     {copied ? 'Copied' : 'Copy link'}
                   </button>
                 </div>
-              </div>
 
               {/* Empty state */}
               {visiblePosts.length === 0 ? (
@@ -732,7 +952,7 @@ export function App() {
                   <p className="font-marker" style={{ fontSize: 22, color: '#FFD60A', margin: '0 0 8px' }}>
                     Fresh concrete!
                   </p>
-                  <p style={{ margin: 0, fontSize: 14 }}>Be the first to doodle or write on @{wall.username}&apos;s wall.</p>
+                  <p style={{ margin: 0, fontSize: 14 }}>Be the first to draw or write on {wall.username}&apos;s wall.</p>
                 </div>
               ) : (
                 <div
@@ -747,20 +967,9 @@ export function App() {
                   onPointerUp={async () => {
                     if (!draggingPostId || !routeUser) return;
                     const moved = posts.find((p) => p.id === draggingPostId);
-                    const origin = dragOriginRef.current;
                     setDraggingPostId(null);
                     dragOriginRef.current = null;
                     if (moved) {
-                      const overlapsOther = posts.some(
-                        (p) => p.id !== moved.id && Math.abs((p.x ?? 50) - moved.x) < 14 && Math.abs((p.y ?? 30) - moved.y) < 15
-                      );
-                      if (overlapsOther && origin) {
-                        setPosts((prev) =>
-                          prev.map((p) => (p.id === moved.id ? { ...p, x: origin.x, y: origin.y } : p))
-                        );
-                        showToast('Spot taken! Drop in an open space.');
-                        return;
-                      }
                       try {
                         await updateDoc(doc(db, 'walls', routeUser, 'posts', moved.id), {
                           x: moved.x,
@@ -817,20 +1026,67 @@ export function App() {
                         <div className={tapeClass} />
 
                         {post.type === 'doodle' ? (
-                          <DoodleRenderer strokesJson={post.strokesJson} size={220} />
-                        ) : (
-                          <p
+                          <>
+                            <DoodleRenderer strokesJson={post.strokesJson} size={220} />
+                            {post.imageUrl && (
+                              <img
+                                src={post.imageUrl}
+                                alt="Attached"
+                                style={{
+                                  width: '100%',
+                                  height: 'auto',
+                                  maxHeight: 120,
+                                  borderRadius: 8,
+                                  objectFit: 'cover',
+                                  marginTop: 8,
+                                }}
+                              />
+                            )}
+                          </>
+                        ) : post.type === 'image' && post.imageUrl ? (
+                          <img
+                            src={post.imageUrl}
+                            alt="Uploaded"
                             style={{
-                              margin: '8px 0 12px',
-                              fontSize: 15,
-                              fontWeight: 500,
-                              lineHeight: 1.45,
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
+                              width: '100%',
+                              height: 'auto',
+                              maxHeight: 180,
+                              borderRadius: 8,
+                              objectFit: 'cover',
+                              margin: '8px 0',
                             }}
-                          >
-                            {post.text}
-                          </p>
+                          />
+                        ) : (
+                          <>
+                            {post.text && (
+                              <p
+                                style={{
+                                  margin: '8px 0 12px',
+                                  fontSize: 15,
+                                  fontWeight: 500,
+                                  lineHeight: 1.45,
+                                  whiteSpace: 'pre-wrap',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {post.text}
+                              </p>
+                            )}
+                            {post.imageUrl && (
+                              <img
+                                src={post.imageUrl}
+                                alt="Attached"
+                                style={{
+                                  width: '100%',
+                                  height: 'auto',
+                                  maxHeight: post.text ? 120 : 180,
+                                  borderRadius: 8,
+                                  objectFit: 'cover',
+                                  margin: '8px 0',
+                                }}
+                              />
+                            )}
+                          </>
                         )}
 
                         <div
@@ -935,35 +1191,17 @@ export function App() {
         </main>
       )}
 
-      {/* One Big Floating Action Button for Visitors */}
-      {routeUser && wall && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 22,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 40,
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setShowComposer(true)}
-            className="btn-spray btn-pink"
-            style={{
-              padding: '15px 28px',
-              fontSize: 16,
-              boxShadow: '0 10px 30px rgba(255, 61, 129, 0.5)',
-            }}
-          >
-            <Plus size={20} /> Leave a doodle or note
-          </button>
-        </div>
-      )}
+
 
       {/* Modals */}
       {showComposer && (
-        <PostComposerModal onClose={() => setShowComposer(false)} onSubmit={handleCreatePost} />
+        <PostComposerModal 
+          onClose={() => setShowComposer(false)} 
+          onSubmit={handleCreatePost}
+          allowNotes={wall?.allowNotes !== false}
+          allowDrawings={wall?.allowDrawings !== false}
+          allowImages={wall?.allowImages !== false}
+        />
       )}
 
       {showClaimModal && (
@@ -985,6 +1223,21 @@ export function App() {
           onDeleteWall={handleDeleteWall}
           onToggleAlerts={handleToggleAlerts}
           onToggleApproval={handleToggleApproval}
+          onToggleNotes={async () => {
+            await updateDoc(doc(db, 'walls', wall.id), { allowNotes: wall.allowNotes === false });
+            setWall({ ...wall, allowNotes: wall.allowNotes === false });
+            showToast(`Text notes ${wall.allowNotes === false ? 'enabled' : 'disabled'}.`);
+          }}
+          onToggleDrawings={async () => {
+            await updateDoc(doc(db, 'walls', wall.id), { allowDrawings: wall.allowDrawings === false });
+            setWall({ ...wall, allowDrawings: wall.allowDrawings === false });
+            showToast(`Drawings ${wall.allowDrawings === false ? 'enabled' : 'disabled'}.`);
+          }}
+          onToggleImages={async () => {
+            await updateDoc(doc(db, 'walls', wall.id), { allowImages: wall.allowImages === false });
+            setWall({ ...wall, allowImages: wall.allowImages === false });
+            showToast(`Image uploads ${wall.allowImages === false ? 'enabled' : 'disabled'}.`);
+          }}
           onApprovePost={handleApprovePost}
           onDeletePost={handleDeletePost}
           onDismissReport={handleDismissReport}
@@ -1010,7 +1263,33 @@ export function App() {
           color: '#6b7280',
         }}
       >
-        Doodled • Contact:{' '}
+        Doodled •{' '}
+        <a
+          href="/privacy"
+          onClick={(e) => {
+            e.preventDefault();
+            window.history.pushState({}, '', '/privacy');
+            setRouteUser(null);
+            setLegalPage('privacy');
+          }}
+          style={{ color: '#9ca3af', textDecoration: 'underline' }}
+        >
+          Privacy
+        </a>{' '}
+        •{' '}
+        <a
+          href="/terms"
+          onClick={(e) => {
+            e.preventDefault();
+            window.history.pushState({}, '', '/terms');
+            setRouteUser(null);
+            setLegalPage('terms');
+          }}
+          style={{ color: '#9ca3af', textDecoration: 'underline' }}
+        >
+          Terms
+        </a>{' '}
+        • Contact:{' '}
         <a href="mailto:doodledworld@gmail.com" style={{ color: '#9ca3af', textDecoration: 'underline' }}>
           doodledworld@gmail.com
         </a>

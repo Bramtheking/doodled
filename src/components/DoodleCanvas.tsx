@@ -3,7 +3,6 @@ import { Undo2, Trash2, Paintbrush, SprayCan } from 'lucide-react';
 import type { BrushType, Stroke } from '../types';
 import {
   LOGICAL_SIZE,
-  MAX_DOODLE_BYTES,
   renderStrokesToCanvas,
   serializeStrokes,
 } from '../lib/doodle';
@@ -33,7 +32,7 @@ export const DoodleCanvas: React.FC<DoodleCanvasProps> = ({
   const activeStrokeRef = useRef<Stroke | null>(null);
   const isDrawingRef = useRef(false);
 
-  const { bytes, withinLimit } = serializeStrokes(strokes);
+  const { withinLimit } = serializeStrokes(strokes);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -224,12 +223,12 @@ export const DoodleCanvas: React.FC<DoodleCanvasProps> = ({
         style={{
           textAlign: 'center',
           fontSize: 11,
-          color: withinLimit ? '#9ca3af' : '#ff3d81',
-          fontWeight: withinLimit ? 400 : 700,
+          color: withinLimit ? 'transparent' : '#ff3d81',
+          fontWeight: 700,
+          minHeight: 16,
         }}
       >
-        {(bytes / 1024).toFixed(1)} KB / {(MAX_DOODLE_BYTES / 1024).toFixed(0)} KB max
-        {!withinLimit && ' — Doodle too large, undo a stroke!'}
+        {!withinLimit && 'Drawing too large! Undo some strokes.'}
       </div>
     </div>
   );

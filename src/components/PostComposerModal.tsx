@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { X, Paintbrush, Type, ArrowRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
+import { X, Paintbrush, Type, Image as ImageIcon, ArrowRight, ArrowLeft, Check, AlertCircle } from 'lucide-react';
 import type { Stroke } from '../types';
 import { DoodleCanvas } from './DoodleCanvas';
 import { DoodleRenderer } from './DoodleRenderer';
 import { serializeStrokes } from '../lib/doodle';
+import { uploadImageToCloudinary } from '../lib/cloudinary';
 
 const CARD_COLORS = [
   { name: 'Cream', hex: '#F5F1E8' },
@@ -15,24 +16,37 @@ const CARD_COLORS = [
 interface PostComposerModalProps {
   onClose: () => void;
   onSubmit: (payload: {
-    type: 'doodle' | 'note';
+    type: 'doodle' | 'note' | 'image';
     authorName: string;
     text: string;
     strokesJson: string;
+    imageUrl?: string;
     cardColor: string;
     x: number;
     y: number;
     rotation: number;
   }) => Promise<void>;
+  allowNotes?: boolean;
+  allowDrawings?: boolean;
+  allowImages?: boolean;
 }
 
-export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, onSubmit }) => {
+export const PostComposerModal: React.FC<PostComposerModalProps> = ({ 
+  onClose, 
+  onSubmit,
+  allowNotes = true,
+  allowDrawings = true,
+  allowImages = true,
+}) => {
   const [step, setStep] = useState<'choose' | 'create' | 'place'>('choose');
-  const [mode, setMode] = useState<'doodle' | 'note'>('doodle');
+  const [mode, setMode] = useState<'doodle' | 'note' | 'image'>('doodle');
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [text, setText] = useState('');
   const [authorName, setAuthorName] = useState('');
   const [cardColor, setCardColor] = useState('#F5F1E8');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [pos, setPos] = useState(() => ({
     x: Math.round(22 + Math.random() * 56),
     y: Math.round(18 + Math.random() * 56),
@@ -48,7 +62,11 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
   const canProceed =
     mode === 'doodle'
       ? strokes.length > 0 && serialized.withinLimit
-      : text.trim().length > 0 && text.trim().length <= 280;
+      : mode === 'note'
+      ? text.trim().length > 0 && text.trim().length <= 280
+      : mode === 'image'
+      ? imageFile !== null
+      : false;
 
   const updateDragPos = (clientX: number, clientY: number) => {
     const el = wallPreviewRef.current;
@@ -59,15 +77,56 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
     setPos({ x, y });
   };
 
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image too large. Maximum size is 5MB.');
+      return;
+    }
+
+    if (!file.type.startsWith('image/')) {
+      setError('File must be an image.');
+      return;
+    }
+
+    setImageFile(file);
+    setError(null);
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setImagePreview(e.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleStick = async () => {
     setError(null);
     setSubmitting(true);
     try {
+      let imageUrl: string | undefined;
+
+      // Upload image if one is attached (for image mode or as attachment to doodle/note)
+      if (imageFile) {
+        setUploadingImage(true);
+        try {
+          imageUrl = await uploadImageToCloudinary(imageFile);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Failed to upload image');
+          setSubmitting(false);
+          setUploadingImage(false);
+          return;
+        }
+        setUploadingImage(false);
+      }
+
       await onSubmit({
         type: mode,
         authorName: authorName.trim() || 'anonymous',
         text: mode === 'note' ? text.trim() : '',
         strokesJson: mode === 'doodle' ? serialized.json : '',
+        imageUrl,
         cardColor,
         x: pos.x,
         y: pos.y,
@@ -78,6 +137,7 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
       setError(err instanceof Error ? err.message : 'Could not stick your post. Try again.');
     } finally {
       setSubmitting(false);
+      setUploadingImage(false);
     }
   };
 
@@ -112,7 +172,7 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <h2 className="font-marker" style={{ margin: 0, fontSize: 22, color: '#FFD60A' }}>
             {step === 'choose' && 'Leave your mark'}
-            {step === 'create' && (mode === 'doodle' ? 'Spray a doodle' : 'Write a note')}
+            {step === 'create' && (mode === 'doodle' ? 'Draw something' : mode === 'note' ? 'Write a note' : 'Upload an image')}
             {step === 'place' && 'Drag & stick it'}
           </h2>
           <button
@@ -126,43 +186,66 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
           </button>
         </div>
 
-        {/* Step 1: Choose Draw or Write */}
+        {/* Step 1: Choose Draw, Write, or Image */}
         {step === 'choose' && (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, padding: '8px 0' }}>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('doodle');
-                setStep('create');
-              }}
-              className="btn-spray btn-pink"
-              style={{
-                flexDirection: 'column',
-                padding: '28px 16px',
-                borderRadius: 18,
-                fontSize: 16,
-              }}
-            >
-              <Paintbrush size={32} />
-              <span>Draw</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('note');
-                setStep('create');
-              }}
-              className="btn-spray btn-cyan"
-              style={{
-                flexDirection: 'column',
-                padding: '28px 16px',
-                borderRadius: 18,
-                fontSize: 16,
-              }}
-            >
-              <Type size={32} />
-              <span>Write</span>
-            </button>
+          <div style={{ display: 'grid', gridTemplateColumns: allowDrawings && allowNotes && allowImages ? '1fr 1fr 1fr' : '1fr 1fr', gap: 12, padding: '8px 0' }}>
+            {allowDrawings && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('doodle');
+                  setStep('create');
+                }}
+                className="btn-spray btn-pink"
+                style={{
+                  flexDirection: 'column',
+                  padding: '28px 16px',
+                  borderRadius: 18,
+                  fontSize: 16,
+                }}
+              >
+                <Paintbrush size={32} />
+                <span>Draw</span>
+              </button>
+            )}
+            {allowNotes && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('note');
+                  setStep('create');
+                }}
+                className="btn-spray btn-cyan"
+                style={{
+                  flexDirection: 'column',
+                  padding: '28px 16px',
+                  borderRadius: 18,
+                  fontSize: 16,
+                }}
+              >
+                <Type size={32} />
+                <span>Write</span>
+              </button>
+            )}
+            {allowImages && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('image');
+                  setStep('create');
+                }}
+                className="btn-spray btn-yellow"
+                style={{
+                  flexDirection: 'column',
+                  padding: '28px 16px',
+                  borderRadius: 18,
+                  fontSize: 16,
+                }}
+              >
+                <ImageIcon size={32} />
+                <span>Image</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -171,6 +254,66 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {mode === 'doodle' ? (
               <DoodleCanvas strokes={strokes} onChange={setStrokes} cardColor={cardColor} />
+            ) : mode === 'image' ? (
+              <div
+                style={{
+                  background: cardColor,
+                  borderRadius: 14,
+                  padding: 16,
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+                  minHeight: 200,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {imagePreview ? (
+                  <div style={{ width: '100%', textAlign: 'center' }}>
+                    <img
+                      src={imagePreview}
+                      alt="Preview"
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: 300,
+                        borderRadius: 8,
+                        objectFit: 'contain',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImageFile(null);
+                        setImagePreview(null);
+                      }}
+                      className="btn-spray btn-ghost"
+                      style={{ marginTop: 12, padding: '8px 16px', fontSize: 13 }}
+                    >
+                      Choose different image
+                    </button>
+                  </div>
+                ) : (
+                  <label
+                    style={{
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 12,
+                    }}
+                  >
+                    <ImageIcon size={48} color="#17171C" opacity={0.3} />
+                    <span style={{ color: '#17171C', fontWeight: 600 }}>Click to select image</span>
+                    <span style={{ color: '#5a5750', fontSize: 12 }}>Max 5MB • JPG, PNG, GIF, WEBP</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageSelect}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                )}
+              </div>
             ) : (
               <div
                 style={{
@@ -201,6 +344,69 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
                 <div style={{ textAlign: 'right', fontSize: 11, color: '#5a5750' }}>
                   {text.length}/280
                 </div>
+              </div>
+            )}
+
+            {/* Optional Image Attachment for Draw/Write modes */}
+            {allowImages && mode !== 'image' && (
+              <div style={{ marginTop: 8 }}>
+                {imagePreview ? (
+                  <div
+                    style={{
+                      background: cardColor,
+                      borderRadius: 14,
+                      padding: 12,
+                      boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <span style={{ fontSize: 13, color: '#17171C', fontWeight: 600 }}>Attached image:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImageFile(null);
+                          setImagePreview(null);
+                        }}
+                        className="btn-spray btn-ghost"
+                        style={{ padding: '4px 10px', fontSize: 12 }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    <img
+                      src={imagePreview}
+                      alt="Preview"
+                      style={{
+                        maxWidth: '100%',
+                        maxHeight: 150,
+                        borderRadius: 8,
+                        objectFit: 'contain',
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <label
+                    style={{
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '12px 16px',
+                      background: 'rgba(255, 214, 10, 0.1)',
+                      border: '1px dashed #FFD60A',
+                      borderRadius: 12,
+                    }}
+                  >
+                    <ImageIcon size={20} color="#FFD60A" />
+                    <span style={{ color: '#FFD60A', fontWeight: 600, fontSize: 14 }}>+ Attach an image (optional)</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageSelect}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                )}
               </div>
             )}
 
@@ -318,11 +524,56 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
               >
                 <div className="card-tape" style={{ width: 40, height: 12, top: -6 }} />
                 {mode === 'doodle' ? (
-                  <DoodleRenderer strokesJson={serialized.json} size={110} />
+                  <>
+                    <DoodleRenderer strokesJson={serialized.json} size={110} />
+                    {imagePreview && (
+                      <img
+                        src={imagePreview}
+                        alt="Attached"
+                        style={{
+                          width: '100%',
+                          height: 'auto',
+                          maxHeight: 60,
+                          borderRadius: 6,
+                          objectFit: 'cover',
+                          marginTop: 6,
+                        }}
+                      />
+                    )}
+                  </>
+                ) : mode === 'image' && imagePreview ? (
+                  <img
+                    src={imagePreview}
+                    alt="Preview"
+                    style={{
+                      width: '100%',
+                      height: 'auto',
+                      maxHeight: 90,
+                      borderRadius: 6,
+                      objectFit: 'cover',
+                    }}
+                  />
                 ) : (
-                  <div style={{ fontSize: 11, fontWeight: 500, wordBreak: 'break-word', maxHeight: 70, overflow: 'hidden' }}>
-                    {text}
-                  </div>
+                  <>
+                    {text && (
+                      <div style={{ fontSize: 11, fontWeight: 500, wordBreak: 'break-word', maxHeight: 70, overflow: 'hidden', marginBottom: imagePreview ? 6 : 0 }}>
+                        {text}
+                      </div>
+                    )}
+                    {imagePreview && (
+                      <img
+                        src={imagePreview}
+                        alt="Attached"
+                        style={{
+                          width: '100%',
+                          height: 'auto',
+                          maxHeight: text ? 50 : 90,
+                          borderRadius: 6,
+                          objectFit: 'cover',
+                        }}
+                      />
+                    )}
+                  </>
                 )}
                 <div style={{ fontSize: 10, color: '#5a5750', marginTop: 4, fontWeight: 600 }}>
                   — {authorName.trim() || 'anonymous'}
@@ -365,11 +616,11 @@ export const PostComposerModal: React.FC<PostComposerModalProps> = ({ onClose, o
               <button
                 type="button"
                 onClick={handleStick}
-                disabled={submitting}
+                disabled={submitting || uploadingImage}
                 className="btn-spray btn-pink"
                 style={{ padding: '10px 20px', fontSize: 14 }}
               >
-                <Check size={16} /> {submitting ? 'Sticking...' : 'Stick it!'}
+                <Check size={16} /> {uploadingImage ? 'Uploading image...' : submitting ? 'Sticking...' : 'Stick it!'}
               </button>
             </div>
           </div>

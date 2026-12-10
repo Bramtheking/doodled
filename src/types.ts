@@ -21,15 +21,19 @@ export interface Wall {
   emailAlerts: boolean;
   requireApproval?: boolean;
   is24h?: boolean;
+  allowNotes?: boolean;
+  allowDrawings?: boolean;
+  allowImages?: boolean;
   createdAt?: unknown;
 }
 
 export interface WallPost {
   id: string;
-  type: 'doodle' | 'note';
+  type: 'doodle' | 'note' | 'image';
   authorName: string;
   text: string;
   strokesJson: string;
+  imageUrl?: string;
   cardColor: string;
   x: number;
   y: number;
